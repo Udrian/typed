@@ -109,6 +109,8 @@ namespace TypeD.Models
             var args = new List<string> { "dependency", "-p", projectPath };
             if (resolvedModulesPath != null)
                 args.AddRange(new[] { "--resolvedModules", resolvedModulesPath });
+            else
+                args.Add("--ignoreResolvedModules");
             return (await Run(onOutput, args.ToArray())).Success;
         }
 

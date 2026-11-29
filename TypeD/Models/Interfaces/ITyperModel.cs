@@ -45,7 +45,7 @@ namespace TypeD.Models.Interfaces
         /// <param name="name">Name of the dependency.</param>
         /// <param name="onOutput">Called with each line typer reports while running.</param>
         public Task<bool> RemoveOverride(string projectPath, string name, Action<string> onOutput = null);
-        /// <summary>Fetches missing dependencies and updates the solution and project files.</summary>
+        /// <summary>Fetches declared dependencies without using a cached module selection and updates project files.</summary>
         /// <param name="projectPath">Folder containing typeo.json.</param>
         /// <param name="onOutput">Called with each line typer reports while resolving, for example git clone progress.</param>
         public Task<bool> Resolve(string projectPath, Action<string> onOutput = null);

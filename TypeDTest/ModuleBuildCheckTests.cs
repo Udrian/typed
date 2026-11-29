@@ -94,7 +94,76 @@ public class ModuleBuildCheckTests
             Assert.DoesNotContain(updates, update => update.Message == "Modules ready");
             Assert.All(project.Modules, module =>
                 Assert.Null(typeof(Module).GetProperty("Assembly", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(module)));
-            Assert.False(File.Exists(Path.Combine(project.ProjectTypeOPath, "cache", "modules.json")));
+            var cachePath = Path.Combine(project.ProjectTypeOPath, "cache", "modules.json");
+            if (dependenciesResolved)
+            {
+                using var cache = System.Text.Json.JsonDocument.Parse(File.ReadAllText(cachePath));
+                Assert.Null(cache.RootElement.GetProperty("BuildStamp").GetString());
+            }
+            else
+                Assert.False(File.Exists(cachePath));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task BuildReportsMissingProjectTarget()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TypeD-missing-project-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var resources = InitializeResources();
+        var log = new List<string>();
+        resources.Get<ILogModel>().AttachLogOutput("test", log.Add);
+        try
+        {
+            Assert.False(await resources.Get<IModuleModel>().Build(new Module { Name = "Mod", Version = $"{directory};local" }));
+            Assert.Contains(log, line => line.Contains("No solution or C# project was found for module Mod") && line.Contains(directory));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task ResolveReplacesStaleSelectionBeforePreparingModules()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TypeD-stale-selection-{Guid.NewGuid():N}");
+        var moduleDirectory = Path.Combine(directory, "Module");
+        Directory.CreateDirectory(Path.Combine(moduleDirectory, "Mod"));
+        WriteBrokenModule(moduleDirectory);
+        var project = CreateProject(directory);
+        var cachePath = Path.Combine(project.ProjectTypeOPath, "cache", "modules.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(cachePath));
+        File.WriteAllText(cachePath, """{"ResolveStamp":"old","Modules":[{"Name":"Mod","Author":"Test","Version":"1.0"}]}""");
+        var prepared = false;
+        var typer = DispatchProxy.Create<ITyperModel, TestModelProxy>();
+        ((TestModelProxy)typer).Handler = (method, args) =>
+        {
+            if (method.Name == nameof(ITyperModel.ListDependencies))
+                return Task.FromResult<IEnumerable<ModuleDependency>>(new[]
+                {
+                    new ModuleDependency { Name = "Mod", Author = "Test", LocalPath = moduleDirectory }
+                });
+            Assert.Equal(nameof(ITyperModel.Resolve), method.Name);
+            if (args.Length == 3)
+            {
+                Assert.Equal(cachePath, args[1]);
+                using var cache = System.Text.Json.JsonDocument.Parse(File.ReadAllText(cachePath));
+                Assert.Equal($"{moduleDirectory};local", cache.RootElement.GetProperty("Modules")[0].GetProperty("Version").GetString());
+                Assert.Equal(System.Text.Json.JsonValueKind.Null, cache.RootElement.GetProperty("BuildStamp").ValueKind);
+                prepared = true;
+            }
+            return Task.FromResult(true);
+        };
+        var resources = InitializeResources(typer);
+        try
+        {
+            Assert.False(await resources.Get<IModuleModel>().Resolve(project));
+            Assert.True(prepared);
         }
         finally
         {

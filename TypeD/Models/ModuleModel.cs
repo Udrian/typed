@@ -89,6 +89,8 @@ namespace TypeD.Models
                 {
                     Report(35, "Synchronizing modules", "Reading resolved dependencies");
                     await SyncModules(project);
+                    if (!WriteCache(project, false))
+                        return false;
                 }
                 else
                 {
@@ -311,7 +313,11 @@ namespace TypeD.Models
             if (IsBuilt(module) && (!module.IsLocal || module.Assembly != null)) return true;
 
             var target = BuildTarget(module);
-            if (target == null) return false;
+            if (target == null)
+            {
+                LogModel.Log($"No solution or C# project was found for module {module.Name} in '{module.ModulePath}'.");
+                return false;
+            }
 
             LogModel.Log($"Building module {module.Name}");
             var output = new List<string>();
@@ -758,7 +764,7 @@ namespace TypeD.Models
             }
         }
 
-        private void WriteCache(Project project, bool built)
+        private bool WriteCache(Project project, bool built)
         {
             try
             {
@@ -770,10 +776,12 @@ namespace TypeD.Models
                 };
                 Directory.CreateDirectory(Path.GetDirectoryName(CachePath(project)));
                 File.WriteAllText(CachePath(project), JsonSerializer.Serialize(cache));
+                return true;
             }
             catch (Exception e)
             {
                 LogModel.Log($"Could not write the module cache: {e.Message}");
+                return false;
             }
         }
 
