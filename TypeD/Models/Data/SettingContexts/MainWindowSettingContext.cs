@@ -51,6 +51,10 @@ namespace TypeD.Models.Data.SettingContexts
         public Setting<string> DockLayout { get; set; } = new Setting<string>(string.Empty);
         /// <summary>Gets or sets the order of the toolbar groups.</summary>
         public Setting<string> ToolbarGroupOrder { get; set; } = new Setting<string>(string.Empty);
+        /// <summary>Gets or sets the toolbar group rows as a JSON dictionary of names to row numbers.</summary>
+        public Setting<string> ToolbarGroupRows { get; set; } = new Setting<string>("{}");
+        /// <summary>Gets or sets the hidden toolbar group names as a JSON array.</summary>
+        public Setting<string> HiddenToolbarGroups { get; set; } = new Setting<string>("[]");
         /// <summary>Gets or sets the custom property group order as a JSON array of group names.</summary>
         public Setting<string> PropertyGroupOrder { get; set; } = new Setting<string>(string.Empty);
         /// <summary>Gets or sets custom property orders by group as a JSON dictionary of name arrays.</summary>

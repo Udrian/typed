@@ -129,7 +129,9 @@ namespace TypeD.Helpers
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
                 }
             };
-            Avalonia.Controls.ToolTip.SetTip(grip, $"Drag to move the {group.Name} toolbar");
+            Avalonia.Controls.ToolTip.SetTip(grip, panel is ToolbarPanel
+                ? $"Drag the {group.Name} toolbar; drop above or below the toolbar to create a row"
+                : $"Drag to move the {group.Name} toolbar");
 
             var container = new Avalonia.Controls.Border()
             {
@@ -262,6 +264,13 @@ namespace TypeD.Helpers
                 if (!dragging)
                     return;
 
+                if (panel is ToolbarPanel toolbarPanel)
+                {
+                    toolbarPanel.ShowDropPreview(e.GetPosition(panel));
+                    e.Handled = true;
+                    return;
+                }
+
                 var x = e.GetPosition(panel).X;
                 var index = panel.Children.IndexOf(container);
                 var target = index;
@@ -289,8 +298,16 @@ namespace TypeD.Helpers
                     return;
                 dragging = false;
                 container.Opacity = 1;
+                var position = e.GetPosition(panel);
                 e.Pointer.Capture(null);
-                onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
+                if (panel is ToolbarPanel toolbarPanel)
+                {
+                    toolbarPanel.ShowDropPreview(null);
+                    toolbarPanel.MoveGroup(container, position);
+                    onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
+                }
+                else
+                    onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
             }
 
             grip.PointerReleased += (sender, e) => EndDrag(e);
@@ -300,7 +317,10 @@ namespace TypeD.Helpers
                 {
                     dragging = false;
                     container.Opacity = 1;
-                    onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
+                    if (panel is ToolbarPanel toolbarPanel)
+                        toolbarPanel.ShowDropPreview(null);
+                    else
+                        onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
                 }
             };
         }
