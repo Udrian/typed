@@ -24,7 +24,7 @@ namespace TypeD.Models.Data
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(projectPath)));
             return Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Typedeaf", "TypeO", "SaveState", $"{key}.txt");
+                "TypeO", "SaveState", $"{key}.txt");
         }
 
         /// <summary>Records the current time as the project's latest successful save.</summary>
