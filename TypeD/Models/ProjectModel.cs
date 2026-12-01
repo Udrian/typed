@@ -2,6 +2,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Avalonia.Threading;
 using TypeD.Code;
 using TypeD.Helpers;
@@ -78,6 +79,8 @@ namespace TypeD.Models
                     run.Complete(false, "Build failed");
                     return false;
                 }
+
+                EnsureProjectContent(project);
 
                 if (resolveDependencies)
                 {
@@ -166,6 +169,9 @@ namespace TypeD.Models
                 return;
             }
 
+            if (File.Exists(project.ProjectCSProjPath))
+                EnsureProjectContent(project);
+
             var watcher = new ProjectWatch(project, RequestWatchedBuild, LogModel);
             if (!ProjectWatchers.TryAdd(project, watcher))
                 watcher.Dispose();
@@ -224,6 +230,23 @@ namespace TypeD.Models
             await process.WaitForExitAsync();
             process.WaitForExit();
             return process.ExitCode;
+        }
+
+        internal static void EnsureProjectContent(Project project)
+        {
+            var csproj = XElement.Load(project.ProjectCSProjPath);
+            XNamespace ns = csproj.Name.Namespace;
+            if (csproj.Elements(ns + "ItemGroup").Any(group => (string)group.Attribute("Label") == "TypeOProjectContent"))
+                return;
+
+            csproj.Add(new XElement(ns + "ItemGroup",
+                new XAttribute("Label", "TypeOProjectContent"),
+                new XElement(ns + "Content",
+                    new XAttribute("Include", @"..\content\**\*"),
+                    new XElement(ns + "Link", @"content\%(RecursiveDir)%(Filename)%(Extension)"),
+                    new XElement(ns + "CopyToOutputDirectory", "PreserveNewest"),
+                    new XElement(ns + "CopyToPublishDirectory", "PreserveNewest"))));
+            csproj.Save(project.ProjectCSProjPath);
         }
 
         // Stops the game, loads the rebuilt modules and the game again, then starts the game with them
@@ -409,6 +432,29 @@ namespace TypeD.Models
             var fileToRun = Path.Combine(project.ProjectBuildOutputPath, $"{project.CSProjName}.exe");
             if(File.Exists(fileToRun))
             {
+                try
+                {
+                    if (Directory.Exists(project.ProjectContentPath))
+                    {
+                        foreach (var source in Directory.EnumerateFiles(project.ProjectContentPath, "*", SearchOption.AllDirectories))
+                        {
+                            var target = Path.Combine(project.ProjectBuildOutputPath, "content", Path.GetRelativePath(project.ProjectContentPath, source));
+                            Directory.CreateDirectory(Path.GetDirectoryName(target));
+                            File.Copy(source, target, overwrite: true);
+                        }
+                    }
+                }
+                catch (IOException exception)
+                {
+                    LogModel.Log($"Could not copy project content before running: {exception.Message}");
+                    return;
+                }
+                catch (UnauthorizedAccessException exception)
+                {
+                    LogModel.Log($"Could not copy project content before running: {exception.Message}");
+                    return;
+                }
+
                 // The game finds its external files (e.g. shaders) relative to the project folder
                 Process.Start(new ProcessStartInfo
                 {

@@ -36,6 +36,12 @@ project references use the same selected dependency versions. Resolution failure
 stop the build and appear in its diagnostics; without a cache, normal manifest
 resolution is used. Plain C# projects without `typeo.json` still build directly.
 
+Project builds include the project `content` folder recursively under `content`
+in the output and publish directories. Run refreshes those files before launching
+the game, even if content changed since the last build. TypeDCore-generated games
+load content relative to that output folder; manually written content paths should
+therefore be relative to `content`, without a `content/` prefix.
+
 TypeR discovery prefers the top-level checkout over nested module/editor copies.
 Set `TYPER_PATH` to explicitly choose a different TypeR folder.
 

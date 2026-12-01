@@ -455,6 +455,7 @@ namespace TypeD.Models.Providers
                     )
                 );
                 csproj.Save(project.ProjectCSProjPath);
+                global::TypeD.Models.ProjectModel.EnsureProjectContent(project);
                 
                 CMD.ReportOutput($"[ProjectCreation] Project creation completed successfully");
             }

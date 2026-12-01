@@ -8,6 +8,66 @@ namespace TypeDTest;
 
 public class ProjectBuildTests
 {
+    [Fact]
+    public async Task Build_CopiesProjectContentForStandaloneGameAndKeepsConfiguration()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TypeD-content-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(directory, "Example"));
+        Directory.CreateDirectory(Path.Combine(directory, "content", "images"));
+        var project = CreateProject(directory);
+        var (model, hooks) = InitializeModels();
+        BuildStatusChangedHook completed = null;
+        hooks.AddHook<BuildStatusChangedHook>(hook => { if (hook.IsComplete) completed = hook; });
+
+        try
+        {
+            File.WriteAllText(project.ProjectCSProjPath, """
+                <Project Sdk="Microsoft.NET.Sdk">
+                  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+                </Project>
+                """);
+            File.WriteAllText(Path.Combine(directory, "Example", "Program.cs"), """
+                var content = System.IO.Path.Combine(System.AppContext.BaseDirectory, "content");
+                var text = System.IO.File.ReadAllText(System.IO.Path.Combine(content, "images", "texture.png"));
+                var result = System.IO.Path.Combine(System.IO.Directory.GetCurrentDirectory(), "result.txt");
+                System.IO.File.WriteAllText(result + ".tmp", text);
+                System.IO.File.Move(result + ".tmp", result);
+                """);
+            var texture = Path.Combine(directory, "content", "images", "texture.png");
+            File.WriteAllText(texture, "first");
+            File.WriteAllText(Path.Combine(directory, "content", "font.ttf"), "font");
+
+            Assert.True(await model.Build(project), string.Join(Environment.NewLine, completed?.Errors ?? []));
+            var outputContent = Path.Combine(project.ProjectBuildOutputPath, "content");
+            Assert.Equal("first", File.ReadAllText(Path.Combine(outputContent, "images", "texture.png")));
+            Assert.Equal("font", File.ReadAllText(Path.Combine(outputContent, "font.ttf")));
+            var configuredProject = File.ReadAllText(project.ProjectCSProjPath);
+
+            File.WriteAllText(texture, "updated");
+            File.SetLastWriteTimeUtc(texture, DateTime.UtcNow.AddSeconds(5));
+            File.WriteAllText(Path.Combine(directory, "content", "new-file"), "new");
+            Assert.True(await model.Build(project), string.Join(Environment.NewLine, completed?.Errors ?? []));
+            Assert.Equal(configuredProject, File.ReadAllText(project.ProjectCSProjPath));
+            Assert.Equal("updated", File.ReadAllText(Path.Combine(outputContent, "images", "texture.png")));
+            Assert.Equal("new", File.ReadAllText(Path.Combine(outputContent, "new-file")));
+
+            File.WriteAllText(texture, "changed after build");
+            File.WriteAllText(Path.Combine(directory, "content", "added-after-build"), "new");
+            model.Run(project);
+            var resultPath = Path.Combine(directory, "result.txt");
+            for (var i = 0; i < 100 && !File.Exists(resultPath); i++)
+                await Task.Delay(100);
+            Assert.True(File.Exists(resultPath), "The game did not write its result.");
+            Assert.Equal("changed after build", File.ReadAllText(resultPath));
+            Assert.Equal("new", File.ReadAllText(Path.Combine(outputContent, "added-after-build")));
+            await Task.Delay(100);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
