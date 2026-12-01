@@ -8,7 +8,7 @@ namespace TypeD.Models.Interfaces
     /// <summary>Model that manages docking panels and viewers.</summary>
     public interface IPanelModel : IModel
     {
-        /// <summary>Opens a panel.</summary>
+        /// <summary>Opens a panel, or requests that an already open panel be brought into view.</summary>
         /// <param name="id">The panel id.</param>
         public void OpenPanel(string id);
         /// <summary>Closes a panel.</summary>

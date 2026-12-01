@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.Loader;
 using TypeD;
 using TypeD.Models.Data;
+using TypeD.Models.Data.Hooks;
 using TypeD.Models.Interfaces;
 using TypeD.View.Viewer;
 
@@ -46,6 +47,40 @@ public class PanelModelTests
         RemoveViewer(panelModel, secondGeneration);
 
         Assert.Empty(panelModel.ListViewers());
+    }
+
+    [Fact]
+    public void OpenPanel_RevealsAlreadyOpenPanelWithoutRepeatingOpenStatus()
+    {
+        var panelModel = CreatePanelModel();
+        var hookType = typeof(TypeDInit).Assembly.GetType("TypeD.Models.HookModel", throwOnError: true);
+        var hooks = (IHookModel)Activator.CreateInstance(hookType);
+        var resources = new TestResourceModel();
+        resources.Add(hooks);
+        panelModel.Init(resources);
+        panelModel.AttachPanel("panel", "Panel", null);
+
+        var statuses = new List<PanelStatusChangedHook>();
+        var reveals = new List<PanelRevealRequestedHook>();
+        hooks.AddHook<PanelStatusChangedHook>(statuses.Add);
+        hooks.AddHook<PanelRevealRequestedHook>(reveals.Add);
+
+        panelModel.OpenPanel("panel");
+        panelModel.OpenPanel("panel");
+
+        var panel = Assert.Single(panelModel.GetPanels());
+        Assert.True(panel.Open);
+        Assert.Equal(PanelStatusChangedHook.PanelStatus.Opened, Assert.Single(statuses).Status);
+        Assert.Same(panel, Assert.Single(reveals).Panel);
+
+        panelModel.ClosePanel("panel");
+        panelModel.OpenPanel("panel");
+
+        Assert.True(panel.Open);
+        Assert.Equal(
+            new[] { PanelStatusChangedHook.PanelStatus.Opened, PanelStatusChangedHook.PanelStatus.Closed, PanelStatusChangedHook.PanelStatus.Opened },
+            statuses.Select(status => status.Status));
+        Assert.Single(reveals);
     }
 
     private static IPanelModel CreatePanelModel()

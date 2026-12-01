@@ -36,7 +36,10 @@ namespace TypeD.Models
             var panel = Panels[id];
 
             if (panel.Open)
+            {
+                HookModel.Shoot(new PanelRevealRequestedHook() { Panel = panel });
                 return;
+            }
 
             panel.Open = true;
             HookModel.Shoot(new PanelStatusChangedHook() { Panel = panel, Status = PanelStatusChangedHook.PanelStatus.Opened });
