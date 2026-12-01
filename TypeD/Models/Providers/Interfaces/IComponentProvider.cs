@@ -1,4 +1,4 @@
-﻿using TypeD.Components;
+using TypeD.Components;
 using TypeD.Models.Data;
 using TypeD.Models.DTO;
 

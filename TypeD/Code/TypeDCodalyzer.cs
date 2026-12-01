@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using TypeD.Models.Data;
 
 namespace TypeD.Code
@@ -72,14 +72,6 @@ namespace TypeD.Code
             Writer.TargetFile = TypeDFile;
             Writer.Clear();
             WriteFile();
-        }
-
-        /// <summary>Generates the editor-owned source file without writing it.</summary>
-        /// <returns>The generated file path and content.</returns>
-        public (string Path, string Content) GenerateTypeDFile()
-        {
-            Generate();
-            return (FilePathTypeD(), TypeDFile.Output.ToString());
         }
 
         /// <summary>

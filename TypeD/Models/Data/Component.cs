@@ -1,7 +1,6 @@
-﻿using Avalonia.Controls;
+using Avalonia.Controls;
 using Avalonia.Media;
 using TypeD.Components;
-using TypeD.Models.Interfaces;
 
 namespace TypeD.Models.Data
 {
@@ -13,20 +12,6 @@ namespace TypeD.Models.Data
     /// hierarchical and compositional relationships between components.</remarks>
     public class Component
     {
-        /// <summary>Creates and initializes a fresh template of the current type for this component.</summary>
-        public ComponentTemplate CreateInitializedTemplate(Project project, IProjectModel projectModel)
-        {
-            ArgumentNullException.ThrowIfNull(project);
-            ArgumentNullException.ThrowIfNull(projectModel);
-            var type = Template?.GetType() ?? throw new InvalidOperationException("The component has no template.");
-            var template = Activator.CreateInstance(type) as ComponentTemplate
-                ?? throw new InvalidOperationException($"Could not create component template '{type.FullName}'.");
-            template.Component = this;
-            template.Init();
-            projectModel.InitCode(project, template.Code);
-            return template;
-        }
-
         /// <summary>Creates a tooltip describing this component and its custom properties.</summary>
         /// <param name="resolveBase">Optionally resolves each inherited component to its current definition.</param>
         /// <returns>A scrollable tooltip with component and property information.</returns>
@@ -80,17 +65,6 @@ namespace TypeD.Models.Data
         internal Dictionary<string, int> FormatVersions { get; set; } = new();
         internal Dictionary<string, System.Text.Json.JsonElement> ExtensionData { get; set; } = new();
         internal HashSet<string> PersistedPropertyOverrides { get; set; } = new(StringComparer.Ordinal);
-        internal List<TypeD.Models.DTO.PropertyDTO> UnresolvedPropertyOverrides { get; set; } = new();
-        internal List<TypeD.Models.DTO.PreservedPropertyDTO> PreservedPropertyOverrides { get; set; } = new();
-
-        internal void ValidateUnresolvedPropertyOverrides()
-        {
-            var conflict = UnresolvedPropertyOverrides.FirstOrDefault(saved =>
-                Properties.Any(property => property.Name == saved.Name));
-            if (conflict != null)
-                throw new InvalidOperationException(
-                    $"The unresolved override '{conflict.Name}' on '{FullName}' conflicts with a current property and must be resolved.");
-        }
 
         /// <summary>Gets whether the component has a saved root-level override for a property.</summary>
         public bool HasPersistedPropertyOverride(string name) => PersistedPropertyOverrides.Contains(name);
@@ -343,8 +317,7 @@ namespace TypeD.Models.Data
         {
             get
             {
-                return UnresolvedPropertyOverrides.Count != 0 || PreservedPropertyOverrides.Count != 0 ||
-                    Properties.Any(property => HasPropertyOverridesFor(property.Name));
+                return Properties.Any(property => HasPropertyOverridesFor(property.Name));
             }
         }
 
