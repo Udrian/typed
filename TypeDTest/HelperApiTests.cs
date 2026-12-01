@@ -89,6 +89,21 @@ public class HelperApiTests
     }
 
     [Fact]
+    public void FilterHelper_ExcludeAllRejectsEverythingIncludingExplicitIncludes()
+    {
+        var filter = new FilterHelper
+        {
+            Filters = "button",
+            Include = "special",
+            ExcludeAll = true
+        };
+
+        Assert.True(filter.Filter("button"));
+        Assert.True(filter.Filter("special"));
+        Assert.True(filter.Filter("anything"));
+    }
+
+    [Fact]
     public void Flatten_ReturnsItemsDepthFirstIncludingNestedItems()
     {
         var flattened = new[] { 1, 4 }

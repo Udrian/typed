@@ -22,6 +22,10 @@ namespace TypeD.Components
         /// Gets the component associated with the current object.
         /// </summary>
         public Component Component { get; internal set; }
+        /// <summary>
+        /// Gets whether this component template permits child components.
+        /// </summary>
+        public virtual bool CanHaveChildren => true;
 
         // Constructors
         internal ComponentTemplate() { }
@@ -52,7 +56,7 @@ namespace TypeD.Components
         /// <returns><see langword="true"/> if the child may be added; otherwise, <see langword="false"/>.</returns>
         public virtual bool CanAddChild(Component child)
         {
-            return true;
+            return CanHaveChildren;
         }
     }
 

@@ -174,9 +174,7 @@ namespace TypeD.Models.Providers
                 Namespace = dto.Namespace,
                 Icon = dto.Icon,
                 BaseInheritedComponent = Load(project, dto.BaseInheritedComponent),
-                Template = Activator.CreateInstance(AppDomain.CurrentDomain.GetAssemblies()
-                                .SelectMany(a => a.GetTypes())
-                                .FirstOrDefault(t => t.FullName.Equals(dto.TemplateClass))) as ComponentTemplate,
+                Template = CreateTemplate(dto.TemplateClass),
                 Children = dto.Children?.Select(c => TranslateChildDTO(project, c)).ToList() ?? new List<Component>(),
                 Properties = dto.Properties?.Select(p =>
                 {
@@ -223,6 +221,34 @@ namespace TypeD.Models.Providers
             component.Template.Component = component;
 
             return component;
+        }
+
+        private ComponentTemplate CreateTemplate(string typeName)
+        {
+            if (string.IsNullOrWhiteSpace(typeName))
+                throw new InvalidDataException("The component template type is missing.");
+
+            var assemblies = BaseTypeComponents.Where(component => component.Template != null)
+                .SelectMany(component =>
+                {
+                    var type = component.Template.GetType();
+                    return type.GetGenericArguments().Select(argument => argument.Assembly).Prepend(type.Assembly);
+                })
+                .Concat(AppDomain.CurrentDomain.GetAssemblies())
+                .Distinct()
+                .ToArray();
+            var type = Type.GetType(typeName,
+                name => assemblies
+                    .FirstOrDefault(assembly => string.Equals(assembly.GetName().Name, name.Name, StringComparison.OrdinalIgnoreCase)),
+                (assembly, name, ignoreCase) => assembly != null
+                    ? assembly.GetType(name, false, ignoreCase)
+                    : assemblies
+                        .Select(candidate => candidate.GetType(name, false, ignoreCase))
+                        .FirstOrDefault(candidate => candidate != null),
+                throwOnError: false);
+            if (type == null || type.IsAbstract || !typeof(ComponentTemplate).IsAssignableFrom(type))
+                throw new InvalidDataException($"Component template '{typeName}' could not be resolved.");
+            return (ComponentTemplate)Activator.CreateInstance(type);
         }
 
         /// <summary>

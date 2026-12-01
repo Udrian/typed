@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TypeD;
@@ -486,6 +487,76 @@ public class FormatVersionTests
     }
 
     [Fact]
+    public async Task GenericComponentTemplate_CreatesSavesAndReloads()
+    {
+        var resources = new TestResourceModel();
+        TypeDInit.Init(resources);
+        resources.Get<ISaveModel>().Init(resources);
+        resources.Get<IProjectModel>().Init(resources);
+        var provider = resources.Get<IComponentProvider>();
+        provider.Init(resources);
+        using var directory = new TestDirectory();
+        var project = CreateProject(directory.Path);
+        project.IsClosing = true;
+        var parent = new Component { Namespace = "Engine", ClassName = "Base", Template = new GenericTestTemplate<LoadableTestCode>() };
+        provider.AddBaseTypeComponent(parent);
+
+        var template = provider.Create(project, "Player", "Game", parent);
+        Assert.IsType<GenericTestTemplate<LoadableTestCode>>(template);
+        var component = template.Component;
+        var save = resources.Get<ISaveModel>().GetSaveContext<ComponentSaveContext>(project);
+        await save.SaveAction(project);
+        save.Components.Remove(component);
+
+        var reloaded = provider.Load(project, component.FullName);
+        Assert.IsType<GenericTestTemplate<LoadableTestCode>>(reloaded.Template);
+        Assert.IsType<LoadableTestCode>(reloaded.Template.Code);
+        Assert.IsType<GenericTestTemplate<LoadableTestCode>>(provider.CreateInstance(project, reloaded).Template);
+    }
+
+    [Fact]
+    public void GenericComponentTemplate_UsesCurrentModuleAssembliesAfterReload()
+    {
+        var oldContext = new AssemblyLoadContext("old-template-test", isCollectible: true);
+        var currentContext = new AssemblyLoadContext("current-template-test", isCollectible: true);
+        try
+        {
+            Type TemplateType(AssemblyLoadContext context)
+            {
+                context.Resolving += (_, name) => name.Name == typeof(ComponentTemplate).Assembly.GetName().Name
+                    ? typeof(ComponentTemplate).Assembly : null;
+                var assembly = context.LoadFromAssemblyPath(typeof(FormatVersionTests).Assembly.Location);
+                var generic = assembly.GetType(typeof(GenericTestTemplate<>).FullName, throwOnError: true);
+                var code = assembly.GetType(typeof(LoadableTestCode).FullName, throwOnError: true);
+                return generic.MakeGenericType(code);
+            }
+
+            var oldType = TemplateType(oldContext);
+            var currentType = TemplateType(currentContext);
+            var resources = new TestResourceModel();
+            TypeDInit.Init(resources);
+            var provider = resources.Get<IComponentProvider>();
+            provider.Init(resources);
+            provider.AddBaseTypeComponent(new Component
+            {
+                Namespace = "Engine",
+                ClassName = "Base",
+                Template = (ComponentTemplate)Activator.CreateInstance(currentType)
+            });
+            var resolver = provider.GetType().GetMethod("CreateTemplate", BindingFlags.Instance | BindingFlags.NonPublic);
+
+            var resolved = (ComponentTemplate)resolver.Invoke(provider, new object[] { oldType.FullName });
+
+            Assert.Same(currentType, resolved.GetType());
+        }
+        finally
+        {
+            currentContext.Unload();
+            oldContext.Unload();
+        }
+    }
+
+    [Fact]
     public void ReaddedCustomProperty_UsesCurrentTypeBeforeReadingSavedValue()
     {
         var resources = new TestResourceModel();
@@ -637,6 +708,11 @@ public class FormatVersionTests
     }
 
     public sealed class LoadableTestTemplate : ComponentTemplate<LoadableTestCode>
+    {
+        public override void ChildrenFilter(FilterHelper filter) { }
+    }
+
+    public sealed class GenericTestTemplate<T> : ComponentTemplate<T> where T : ComponentTypeCode
     {
         public override void ChildrenFilter(FilterHelper filter) { }
     }
