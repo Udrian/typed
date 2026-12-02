@@ -570,7 +570,11 @@ namespace TypeD.Models
         private static void CopyExternalFile(string source, string target)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(target));
+            // Module files can be read-only (e.g. in the module cache), and a copy keeps that attribute,
+            // which would block overwriting it the next time
+            if (File.Exists(target)) File.SetAttributes(target, FileAttributes.Normal);
             File.Copy(source, target, overwrite: true);
+            File.SetAttributes(target, FileAttributes.Normal);
         }
 
         private static Assembly LoadModuleAssembly(Module module, string path)

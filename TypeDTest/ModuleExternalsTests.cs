@@ -47,6 +47,19 @@ public class ModuleExternalsTests
     }
 
     [Fact]
+    public void CopyExternals_HandlesReadOnlyModuleFilesOnRepeatedCopies()
+    {
+        using var fixture = new ExternalsFixture();
+        var source = fixture.ModuleFile(Path.Combine("Mod", "Shaders", "shader.frag"), "module");
+        File.SetAttributes(source, FileAttributes.ReadOnly);
+
+        fixture.CopyExternals("Shaders/shader.frag");
+        fixture.CopyExternals("Shaders/shader.frag");
+
+        Assert.Equal("module", fixture.BuildContent(Path.Combine("Shaders", "shader.frag")));
+    }
+
+    [Fact]
     public void CopyExternals_FindsFilesInTheModuleRootAsWell()
     {
         using var fixture = new ExternalsFixture();
@@ -149,6 +162,11 @@ public class ModuleExternalsTests
             return (Project)constructor.Invoke(new object[] { directory, dto });
         }
 
-        public void Dispose() => System.IO.Directory.Delete(Directory, recursive: true);
+        public void Dispose()
+        {
+            foreach (var file in System.IO.Directory.GetFiles(Directory, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, FileAttributes.Normal);
+            System.IO.Directory.Delete(Directory, recursive: true);
+        }
     }
 }
