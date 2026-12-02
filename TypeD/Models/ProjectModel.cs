@@ -131,6 +131,9 @@ namespace TypeD.Models
                     return false;
                 }
 
+                foreach (var module in project.Modules)
+                    TypeD.Models.ModuleModel.CopyExternals(project, module, includeDev: false);
+
                 bool succeeded;
                 if (reloadModules)
                 {
@@ -455,7 +458,7 @@ namespace TypeD.Models
                     return;
                 }
 
-                // The game finds its external files (e.g. shaders) relative to the project folder
+                // Keep the project working directory for games that use project-relative paths.
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = fileToRun,

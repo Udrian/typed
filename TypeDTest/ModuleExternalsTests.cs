@@ -9,7 +9,7 @@ namespace TypeDTest;
 public class ModuleExternalsTests
 {
     [Fact]
-    public void CopyExternals_CopiesGameAndDevExternalsIntoTheProject()
+    public void CopyExternals_CopiesGameAndDevExternalsOutsideTheProjectRoot()
     {
         using var fixture = new ExternalsFixture();
         fixture.ModuleFile(Path.Combine("Mod", "Shaders", "shader.frag"), "frag");
@@ -20,28 +20,30 @@ public class ModuleExternalsTests
 
         fixture.CopyExternals("Shaders/shader.frag", "Assets/Icons/**;dev", "Mock/texture.png;test", "Docs/readme.md;custom");
 
-        Assert.Equal("frag", fixture.ProjectContent(Path.Combine("Shaders", "shader.frag")));
-        Assert.Equal("icon", fixture.ProjectContent(Path.Combine("Assets", "Icons", "tool.svg")));
-        Assert.Equal("nested", fixture.ProjectContent(Path.Combine("Assets", "Icons", "Sub", "nested.svg")));
+        Assert.Equal("frag", fixture.BuildContent(Path.Combine("Shaders", "shader.frag")));
+        Assert.Equal("icon", fixture.EditorContent(Path.Combine("Assets", "Icons", "tool.svg")));
+        Assert.Equal("nested", fixture.EditorContent(Path.Combine("Assets", "Icons", "Sub", "nested.svg")));
+        Assert.False(Directory.Exists(Path.Combine(fixture.ProjectPath, "Shaders")));
+        Assert.False(Directory.Exists(Path.Combine(fixture.ProjectPath, "Assets")));
         Assert.False(File.Exists(Path.Combine(fixture.ProjectPath, "Mock", "texture.png")));
         Assert.False(File.Exists(Path.Combine(fixture.ProjectPath, "Docs", "readme.md")));
     }
 
     [Fact]
-    public void CopyExternals_OverwritesOlderFilesAndKeepsNewerOnes()
+    public void CopyExternals_UsesTheModuleFileEvenWhenTheOutputIsNewer()
     {
         using var fixture = new ExternalsFixture();
         var source = fixture.ModuleFile(Path.Combine("Mod", "Shaders", "shader.frag"), "new");
 
-        var stale = fixture.ProjectFile(Path.Combine("Shaders", "shader.frag"), "stale");
+        var stale = fixture.BuildFile(Path.Combine("Shaders", "shader.frag"), "stale");
         File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddHours(-1));
         fixture.CopyExternals("Shaders/shader.frag");
-        Assert.Equal("new", fixture.ProjectContent(Path.Combine("Shaders", "shader.frag")));
+        Assert.Equal("new", fixture.BuildContent(Path.Combine("Shaders", "shader.frag")));
 
-        var edited = fixture.ProjectFile(Path.Combine("Shaders", "shader.frag"), "edited");
+        var edited = fixture.BuildFile(Path.Combine("Shaders", "shader.frag"), "edited");
         File.SetLastWriteTimeUtc(edited, DateTime.UtcNow.AddHours(1));
         fixture.CopyExternals("Shaders/shader.frag");
-        Assert.Equal("edited", fixture.ProjectContent(Path.Combine("Shaders", "shader.frag")));
+        Assert.Equal("new", fixture.BuildContent(Path.Combine("Shaders", "shader.frag")));
     }
 
     [Fact]
@@ -52,7 +54,30 @@ public class ModuleExternalsTests
 
         fixture.CopyExternals("Shaders/root.frag");
 
-        Assert.Equal("from-root", fixture.ProjectContent(Path.Combine("Shaders", "root.frag")));
+        Assert.Equal("from-root", fixture.BuildContent(Path.Combine("Shaders", "root.frag")));
+    }
+
+    [Fact]
+    public void CopyExternals_DoesNotOverwriteExistingProjectFiles()
+    {
+        using var fixture = new ExternalsFixture();
+        fixture.ModuleFile(Path.Combine("Mod", "Shaders", "shader.frag"), "module");
+        var existing = Path.Combine(fixture.ProjectPath, "Shaders", "shader.frag");
+        Directory.CreateDirectory(Path.GetDirectoryName(existing));
+        File.WriteAllText(existing, "project");
+
+        fixture.CopyExternals("Shaders/shader.frag");
+
+        Assert.Equal("project", File.ReadAllText(existing));
+        Assert.Equal("module", fixture.BuildContent(Path.Combine("Shaders", "shader.frag")));
+    }
+
+    [Fact]
+    public void CopyExternals_ReportsMissingFiles()
+    {
+        using var fixture = new ExternalsFixture();
+        var exception = Assert.Throws<TargetInvocationException>(() => fixture.CopyExternals("Shaders/missing.frag"));
+        Assert.IsType<FileNotFoundException>(exception.InnerException);
     }
 
     private sealed class ExternalsFixture : IDisposable
@@ -61,7 +86,7 @@ public class ModuleExternalsTests
         public string ProjectPath { get; }
         private readonly string ModulePath;
         private readonly Module Module;
-        private readonly IModuleModel Model;
+        private readonly Project Project;
 
         public ExternalsFixture()
         {
@@ -71,10 +96,7 @@ public class ModuleExternalsTests
             System.IO.Directory.CreateDirectory(ProjectPath);
             System.IO.Directory.CreateDirectory(ModulePath);
 
-            var resources = new TestResourceModel();
-            TypeDInit.Init(resources);
-            Model = resources.Get<IModuleModel>();
-            Model.Init(resources);
+            Project = CreateProject(ProjectPath);
 
             var typeO = (ModuleTypeO)Activator.CreateInstance(typeof(ModuleTypeO), nonPublic: true);
             typeO.DevModuleName = "DevMod";
@@ -85,8 +107,9 @@ public class ModuleExternalsTests
         public void CopyExternals(params string[] externals)
         {
             Module.TypeO.Externals = externals.ToList();
-            var method = Model.GetType().GetMethod("CopyExternals", BindingFlags.Instance | BindingFlags.NonPublic);
-            method.Invoke(Model, new object[] { CreateProject(ProjectPath), Module });
+            var modelType = typeof(IModuleModel).Assembly.GetType("TypeD.Models.ModuleModel");
+            var method = modelType.GetMethod("CopyExternals", BindingFlags.Static | BindingFlags.NonPublic);
+            method.Invoke(null, new object[] { Project, Module, true });
         }
 
         public string ModuleFile(string relativePath, string content)
@@ -97,17 +120,22 @@ public class ModuleExternalsTests
             return path;
         }
 
-        public string ProjectFile(string relativePath, string content)
+        public string BuildFile(string relativePath, string content)
         {
-            var path = Path.Combine(ProjectPath, relativePath);
+            var path = Path.Combine(Project.ProjectBuildOutputPath, relativePath);
             System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(path, content);
             return path;
         }
 
-        public string ProjectContent(string relativePath)
+        public string BuildContent(string relativePath)
         {
-            return File.ReadAllText(Path.Combine(ProjectPath, relativePath));
+            return File.ReadAllText(Path.Combine(Project.ProjectBuildOutputPath, relativePath));
+        }
+
+        public string EditorContent(string relativePath)
+        {
+            return File.ReadAllText(Path.Combine(Project.ProjectModuleEditorContentPath, relativePath));
         }
 
         private static Project CreateProject(string directory)

@@ -43,6 +43,8 @@ namespace TypeD.Models.Data
         public string ProjectContentPath { get { return Path.Combine(Location, "content"); } }
         /// <summary>Gets the path of the editor icons folder.</summary>
         public string ProjectIconsPath { get { return Path.Combine(ProjectTypeOPath, "editor", "icons"); } }
+        /// <summary>Gets the path of the editor-only module content.</summary>
+        public string ProjectModuleEditorContentPath { get { return Path.Combine(ProjectTypeOPath, "editor", "module-content"); } }
 
         // Tree
         /// <summary>Gets or sets the tree of the project's components.</summary>

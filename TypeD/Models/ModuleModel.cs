@@ -518,15 +518,14 @@ namespace TypeD.Models
 
         private void InitializeAssembly(Project project, Module module)
         {
-            CopyExternals(project, module);
+            CopyExternals(project, module, includeDev: true);
             module.ModuleTypeInfo = GetModuleType(module);
             InitializeTypeD(project, module);
             module.Initialized = true;
         }
 
-        // The module's external files (untagged for the game module, ';dev' for the dev module) are copied into the
-        // project when the module loads, so the game and the editor find them relative to the project folder
-        private void CopyExternals(Project project, Module module)
+        // Game externals belong in the build output; dev externals are kept in the editor's working folder.
+        internal static void CopyExternals(Project project, Module module, bool includeDev)
         {
             if (project == null) return;
 
@@ -534,34 +533,27 @@ namespace TypeD.Models
             {
                 var parts = external.Split(';');
                 var tags = parts.Skip(1).ToList();
-                // Test files and files with unknown tags stay in the module
+                // Test files and files with unknown tags stay in the module.
                 if (tags.Any(tag => tag != "dev")) continue;
+                var isDev = tags.Contains("dev");
+                if (isDev && !includeDev) continue;
 
                 // A '/**' suffix selects a whole folder; folders are always copied with everything in them
                 var path = parts[0].Replace('/', Path.DirectorySeparatorChar).TrimEnd(Path.DirectorySeparatorChar, '*');
 
                 // Externals live in the module root or in the folder of the project they belong to
-                var projectFolder = (tags.Contains("dev") ? module.TypeO.DevModuleName : null) ?? module.Name;
+                var projectFolder = (isDev ? module.TypeO.DevModuleName : null) ?? module.Name;
                 var source = new[] { Path.Combine(module.ModulePath, path), Path.Combine(module.ModulePath, projectFolder, path) }
                     .FirstOrDefault(candidate => File.Exists(candidate) || Directory.Exists(candidate));
                 if (source == null)
-                {
-                    LogModel.Log($"External '{parts[0]}' of module {module.Name} was not found");
-                    continue;
-                }
+                    throw new FileNotFoundException($"External '{parts[0]}' of module {module.Name} was not found.");
 
-                try
-                {
-                    CopyExternal(source, Path.Combine(project.Location, path));
-                }
-                catch (Exception e)
-                {
-                    LogModel.Log($"Could not copy external '{parts[0]}' of module {module.Name}: {e.Message}");
-                }
+                var destination = isDev ? project.ProjectModuleEditorContentPath : project.ProjectBuildOutputPath;
+                CopyExternal(source, Path.Combine(destination, path));
             }
         }
 
-        // Copies a file or a folder with everything in it, keeping files that are already up to date
+        // Copies a file or a folder with everything in it.
         private static void CopyExternal(string source, string target)
         {
             if (File.Exists(source))
@@ -577,8 +569,6 @@ namespace TypeD.Models
 
         private static void CopyExternalFile(string source, string target)
         {
-            if (File.Exists(target) && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source)) return;
-
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             File.Copy(source, target, overwrite: true);
         }

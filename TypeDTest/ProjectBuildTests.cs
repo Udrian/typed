@@ -36,8 +36,19 @@ public class ProjectBuildTests
             var texture = Path.Combine(directory, "content", "images", "texture.png");
             File.WriteAllText(texture, "first");
             File.WriteAllText(Path.Combine(directory, "content", "font.ttf"), "font");
+            var modulePath = Path.Combine(directory, "module");
+            var shader = Path.Combine(modulePath, "Mod", "Shaders", "shader.frag");
+            Directory.CreateDirectory(Path.GetDirectoryName(shader));
+            File.WriteAllText(shader, "shader");
+            var typeO = (ModuleTypeO)Activator.CreateInstance(typeof(ModuleTypeO), nonPublic: true);
+            typeO.Externals = new List<string> { "Shaders/shader.frag" };
+            var module = new TypeD.Models.Data.Module { Name = "Mod", Version = $"{modulePath};local" };
+            typeof(TypeD.Models.Data.Module).GetProperty(nameof(TypeD.Models.Data.Module.TypeO)).SetValue(module, typeO);
+            project.Modules.Add(module);
 
             Assert.True(await model.Build(project), string.Join(Environment.NewLine, completed?.Errors ?? []));
+            Assert.Equal("shader", File.ReadAllText(Path.Combine(project.ProjectBuildOutputPath, "Shaders", "shader.frag")));
+            Assert.False(Directory.Exists(Path.Combine(directory, "Shaders")));
             var outputContent = Path.Combine(project.ProjectBuildOutputPath, "content");
             Assert.Equal("first", File.ReadAllText(Path.Combine(outputContent, "images", "texture.png")));
             Assert.Equal("font", File.ReadAllText(Path.Combine(outputContent, "font.ttf")));
@@ -45,10 +56,13 @@ public class ProjectBuildTests
 
             File.WriteAllText(texture, "updated");
             File.SetLastWriteTimeUtc(texture, DateTime.UtcNow.AddSeconds(5));
+            File.WriteAllText(shader, "updated shader");
+            File.SetLastWriteTimeUtc(shader, DateTime.UtcNow.AddSeconds(5));
             File.WriteAllText(Path.Combine(directory, "content", "new-file"), "new");
             Assert.True(await model.Build(project), string.Join(Environment.NewLine, completed?.Errors ?? []));
             Assert.Equal(configuredProject, File.ReadAllText(project.ProjectCSProjPath));
             Assert.Equal("updated", File.ReadAllText(Path.Combine(outputContent, "images", "texture.png")));
+            Assert.Equal("updated shader", File.ReadAllText(Path.Combine(project.ProjectBuildOutputPath, "Shaders", "shader.frag")));
             Assert.Equal("new", File.ReadAllText(Path.Combine(outputContent, "new-file")));
 
             File.WriteAllText(texture, "changed after build");
