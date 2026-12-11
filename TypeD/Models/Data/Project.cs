@@ -56,6 +56,8 @@ namespace TypeD.Models.Data
         public Assembly Assembly { get; internal set; }
         /// <summary>Gets or sets a value indicating whether the project is being closed.</summary>
         public bool IsClosing { get; set; }
+        /// <summary>Gets whether project loading failed before preparation completed.</summary>
+        public bool IsPartiallyLoaded { get; internal set; }
 
         // Constructor
         internal Project(string location, ProjectDTO projectData)
@@ -91,7 +93,8 @@ namespace TypeD.Models.Data
                 Modules = Modules,
                 ComponentTree = ComponentTree,
                 Assembly = Assembly,
-                IsClosing = true
+                IsClosing = true,
+                IsPartiallyLoaded = IsPartiallyLoaded
             };
         }
     }

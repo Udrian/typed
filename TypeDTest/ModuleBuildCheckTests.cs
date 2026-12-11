@@ -172,9 +172,10 @@ public class ModuleBuildCheckTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task ProjectLoadStartsWatchingOnlyAfterSuccessfulPreparation(bool modulesReady)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ProjectLoadStartsWatchingOnlyAfterSuccessfulPreparation(bool modulesReady, bool componentTreeFails)
     {
         var directory = Path.Combine(Path.GetTempPath(), $"TypeD-opening-{Guid.NewGuid():N}");
         Directory.CreateDirectory(directory);
@@ -188,6 +189,8 @@ public class ModuleBuildCheckTests
         ((TestModelProxy)projects).Handler = (method, args) =>
         {
             calls.Add(method.Name);
+            if (method.Name == nameof(IProjectModel.BuildComponentTree) && componentTreeFails)
+                throw new InvalidDataException("Invalid component");
             return method.Name == nameof(IProjectModel.LoadAssembly) ? true : null;
         };
         var modules = DispatchProxy.Create<IModuleModel, TestModelProxy>();
@@ -210,11 +213,20 @@ public class ModuleBuildCheckTests
         provider.Init(resources);
         try
         {
-            if (modulesReady)
+            Project initialized = null;
+            Action<Project> captureProject = project =>
             {
-                var loaded = await provider.Load(projectPath, _ => { }, regenerateComponentCode: false);
+                Assert.True(project.IsPartiallyLoaded);
+                Assert.DoesNotContain(nameof(IProjectModel.StartWatching), calls);
+                initialized = project;
+            };
+            if (modulesReady && !componentTreeFails)
+            {
+                var loaded = await provider.Load(projectPath, _ => { }, false, null, captureProject);
 
                 Assert.NotNull(loaded);
+                Assert.Same(initialized, loaded);
+                Assert.False(loaded.IsPartiallyLoaded);
                 Assert.Equal(new[]
                 {
                     nameof(IProjectModel.LoadAssembly),
@@ -222,14 +234,26 @@ public class ModuleBuildCheckTests
                     nameof(IProjectModel.StartWatching)
                 }, calls);
             }
-            else
+            else if (!modulesReady)
             {
-                var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.Load(projectPath, _ => { }));
+                var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.Load(projectPath, _ => { }, false, null, captureProject));
 
                 Assert.Contains("Could not resolve or build project modules", failure.Message);
+                Assert.NotNull(initialized);
+                Assert.True(initialized.IsPartiallyLoaded);
                 Assert.DoesNotContain(nameof(IProjectModel.StartWatching), calls);
                 Assert.DoesNotContain(nameof(IProjectModel.LoadAssembly), calls);
                 Assert.DoesNotContain(nameof(IProjectModel.BuildComponentTree), calls);
+            }
+            else
+            {
+                var failure = await Assert.ThrowsAsync<InvalidDataException>(() => provider.Load(projectPath, _ => { }, false, null, captureProject));
+
+                Assert.Equal("Invalid component", failure.Message);
+                Assert.NotNull(initialized);
+                Assert.True(initialized.IsPartiallyLoaded);
+                Assert.Contains(nameof(IProjectModel.BuildComponentTree), calls);
+                Assert.DoesNotContain(nameof(IProjectModel.StartWatching), calls);
             }
         }
         finally
