@@ -57,7 +57,7 @@ namespace TypeD.Code
         private static readonly string[] ReservedNames =
         {
             "ID", "Name", "Pause", "Hidden", "DrawOrder", "Parent", "Entities", "Drawables", "Game", "Scene", "Context",
-            "Initialize", "Update", "Draw", "Remove", "Destroy", "Position", "Size", "Origin", "Rotation", "Scale",
+            "Initialize", "Update", "Draw", "Remove", "Destroy", "Position", "Size", "Origin", "Rotation", "Scale", "Logics",
             "FullParentPath", "Visible", "Enabled"
         };
 
@@ -99,7 +99,8 @@ namespace TypeD.Code
                 }
                 var isEntity = baseTypeName == "TypeOEngine.Typedeaf.Core.Entities.Entity";
                 var isDrawable = baseTypeName == "TypeOEngine.Typedeaf.Core.Entities.Drawables.Drawable";
-                if (!isEntity && !isDrawable)
+                var isLogic = baseTypeName == "TypeOEngine.Typedeaf.Core.Logic";
+                if (!isEntity && !isDrawable && !isLogic)
                     continue;
 
                 if (!definitionChild && child.Public)
@@ -238,19 +239,23 @@ namespace TypeD.Code
 
                 var isEntity = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Entity";
                 var isDrawable = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Drawables.Drawable";
-                if (!isEntity && !isDrawable)
+                var isLogic = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Logic";
+                if (isLogic && childComponent.Removed && !definitionChild)
+                    continue;
+                if (!isEntity && !isDrawable && !isLogic)
                 {
                     continue;
                 }
 
                 var variableName = $"child{childIndex++}";
-                var collection = isEntity ? $"{parentExpression}.Entities" : $"{parentExpression}.Drawables";
+                var collection = isEntity ? $"{parentExpression}.Entities"
+                    : isLogic ? $"{parentExpression}.Logics" : $"{parentExpression}.Drawables";
                 if (drawStackVariable != null && isDrawable)
                     collection = $"{drawStackVariable}.DrawableManager";
                 Writer.AddLeftCurlyBracket();
                 if (definitionChild)
                 {
-                    var accessor = isEntity ? "GetEntityByID" : "GetDrawableByID";
+                    var accessor = isEntity ? "GetEntityByID" : isLogic ? "GetLogicByID" : "GetDrawableByID";
                     Writer.AddLine($"var {variableName} = {collection}.{accessor}<{childComponent.FullName}>(({parentExpression} as TypeOEngine.Typedeaf.Core.Engine.Interfaces.IHasParent).FullParentPath + {parentExpression}.ID + \"/{childComponent.ID}\");");
                     if (childComponent.Removed)
                     {
@@ -264,7 +269,8 @@ namespace TypeD.Code
                 else
                 {
                     var stackArgument = drawStackVariable != null && isEntity ? $", drawStack: {drawStackVariable}" : "";
-                    Writer.AddLine($"var {variableName} = {collection}.Create<{childComponent.FullName}>(\"{childComponent.ID}\"{stackArgument});");
+                    var idArgument = isLogic ? $"id: \"{childComponent.ID}\"" : $"\"{childComponent.ID}\"";
+                    Writer.AddLine($"var {variableName} = {collection}.Create<{childComponent.FullName}>({idArgument}{stackArgument});");
                     if (publicNames.TryGetValue(childComponent, out var publicName))
                         Writer.AddLine($"{publicName} = {variableName};");
                 }
