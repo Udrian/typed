@@ -58,10 +58,11 @@ namespace TypeD.Code
         {
             "ID", "Name", "Pause", "Hidden", "DrawOrder", "Parent", "Entities", "Drawables", "Game", "Scene", "Context",
             "Initialize", "Update", "Draw", "Remove", "Destroy", "Position", "Size", "Origin", "Rotation", "Scale",
-            "FullParentPath", "Visible", "Enabled"
+            "FullParentPath", "Visible", "Enabled", "CreateData", "GetDataByID", "DestroyData"
         };
 
         private const string DrawStackTypeName = "TypeOEngine.Typedeaf.Core.Engine.DrawStack";
+        private const string EntityDataTypeName = "TypeOEngine.Typedeaf.Core.Entities.EntityData";
 
         private string GetStackPropertyCode(Component stack, string name, Type type, object fallback)
         {
@@ -99,7 +100,8 @@ namespace TypeD.Code
                 }
                 var isEntity = baseTypeName == "TypeOEngine.Typedeaf.Core.Entities.Entity";
                 var isDrawable = baseTypeName == "TypeOEngine.Typedeaf.Core.Entities.Drawables.Drawable";
-                if (!isEntity && !isDrawable)
+                var isData = baseTypeName == EntityDataTypeName;
+                if (!isEntity && !isDrawable && !isData)
                     continue;
 
                 if (!definitionChild && child.Public)
@@ -122,9 +124,20 @@ namespace TypeD.Code
                 $"public {pair.Key.FullName} {pair.Value}",
                 writer =>
                 {
-                    writer.AddLine("get;");
-                    writer.AddLine("private set;");
+                    if (IsDirectDataChild(pair.Key))
+                        writer.AddLine($"get => GetDataByID<{pair.Key.FullName}>(\"{EscapeString(pair.Key.ID)}\");");
+                    else
+                    {
+                        writer.AddLine("get;");
+                        writer.AddLine("private set;");
+                    }
                 })).ToList();
+        }
+
+        private bool IsDirectDataChild(Component child)
+        {
+            return Component.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Entity"
+                && Component.Children.Contains(child) && child.RootBaseComponent.FullName == EntityDataTypeName;
         }
 
         private List<Codalyzer.Property> DynamicTypeDProperties()
@@ -238,12 +251,44 @@ namespace TypeD.Code
 
                 var isEntity = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Entity";
                 var isDrawable = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Drawables.Drawable";
-                if (!isEntity && !isDrawable)
+                var isData = childComponent.RootBaseComponent.FullName == EntityDataTypeName;
+                if (!isEntity && !isDrawable && !isData)
                 {
                     continue;
                 }
 
                 var variableName = $"child{childIndex++}";
+                if (isData)
+                {
+                    if (!definitionChild && childComponent.Removed)
+                        continue;
+                    Writer.AddLeftCurlyBracket();
+                    var id = EscapeString(childComponent.ID);
+                    if (definitionChild)
+                    {
+                        Writer.AddLine($"var {variableName} = {parentExpression}.GetDataByID<{childComponent.FullName}>(\"{id}\");");
+                        if (childComponent.Removed)
+                        {
+                            Writer.AddLine($"if ({variableName} != null) {parentExpression}.DestroyData({variableName});");
+                            Writer.AddRightCurlyBrackets();
+                            continue;
+                        }
+                    }
+                    else
+                    {
+                        Writer.AddLine($"var {variableName} = {parentExpression}.CreateData<{childComponent.FullName}>(\"{id}\");");
+                        if (!IsDirectDataChild(childComponent) && publicNames.TryGetValue(childComponent, out var dataName))
+                            Writer.AddLine($"{dataName} = {variableName};");
+                    }
+                    foreach (var property in childComponent.Properties)
+                    {
+                        if (childComponent.HasPropertyOverridesFor(property.Name))
+                            AddPropertyCode(property, $"{variableName}.");
+                    }
+                    Writer.AddRightCurlyBrackets();
+                    continue;
+                }
+
                 var collection = isEntity ? $"{parentExpression}.Entities" : $"{parentExpression}.Drawables";
                 if (drawStackVariable != null && isDrawable)
                     collection = $"{drawStackVariable}.DrawableManager";
