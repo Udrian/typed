@@ -208,7 +208,7 @@ namespace TypeD.Code
         }
 
         /// <summary>Writes the code that sets the component's properties and creates its children.</summary>
-        protected void TypeDInitializeCode()
+        protected virtual void TypeDInitializeCode()
         {
             if (Component.Properties.Count > 0)
                 Writer.AddLine("//Properties");

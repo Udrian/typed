@@ -185,17 +185,33 @@ namespace TypeD.Code
                 Body = (_) => { body(); };
             }
 
+            /// <summary>
+            /// Initializes a new instance of the <see cref="Function"/> class for a declaration without a body, such as
+            /// a partial method. It is written as the definition followed by a semicolon.
+            /// </summary>
+            /// <param name="definition">The declaration of the function, without the trailing semicolon.</param>
+            public Function(string definition)
+            {
+                Definition = definition;
+            }
+
             // Functions
             /// <summary>
             /// Generates the code representation of the current object and writes it to the specified <see cref="CodeWriter"/>.
             /// </summary>
             /// <remarks>This method writes the object's definition, encloses the body within curly
-            /// brackets, and delegates the body content generation to the Body method. Ensure that the
+            /// brackets, and delegates the body content generation to the Body method. A function without a body is
+            /// written as a declaration ending with a semicolon. Ensure that the
             /// <paramref name="writer"/> is properly initialized before calling this method.</remarks>
             /// <param name="writer">The <see cref="CodeWriter"/> instance to which the generated code will be written. This parameter cannot
             /// be <see langword="null"/>.</param>
             public void Generate(CodeWriter writer)
             {
+                if (Body == null)
+                {
+                    writer.AddLine($"{Definition};");
+                    return;
+                }
                 writer.AddLine(Definition);
                 writer.AddLeftCurlyBracket();
                 Body(writer);
@@ -346,6 +362,11 @@ namespace TypeD.Code
             /// Gets or sets a delegate that provides additional properties evaluated when the file is written.
             /// </summary>
             public Func<List<Property>> DynamicProperties { get; set; }
+            /// <summary>
+            /// Gets or sets a delegate that provides additional functions evaluated when the file is written. They are
+            /// written after <see cref="Functions"/>.
+            /// </summary>
+            public Func<List<Function>> DynamicFunctions { get; set; }
             /// <summary>
             /// Gets or sets a value indicating whether the file is automatically generated.
             /// </summary>
@@ -622,16 +643,20 @@ namespace TypeD.Code
                 property.Generate(Writer);
             }
 
-            if (Writer.TargetFile.Functions.Count > 0)
+            var allFunctions = Writer.TargetFile.Functions.ToList();
+            if (Writer.TargetFile.DynamicFunctions != null)
+                allFunctions.AddRange(Writer.TargetFile.DynamicFunctions());
+
+            if (allFunctions.Count > 0)
             {
                 if (allProperties.Count > 0)
                     Writer.AddLine();
                 Writer.AddLine("// Functions");
             }
-            foreach (var function in Writer.TargetFile.Functions)
+            foreach (var function in allFunctions)
             {
                 function.Generate(Writer);
-                if(Writer.TargetFile.Functions.LastOrDefault() != function)
+                if(allFunctions.LastOrDefault() != function)
                     Writer.AddLine();
             }
 

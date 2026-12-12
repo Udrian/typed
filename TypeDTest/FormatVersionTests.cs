@@ -17,6 +17,67 @@ namespace TypeDTest;
 
 public class FormatVersionTests
 {
+    [Fact]
+    public async Task EventGraphPersistsAndInstancesHaveIndependentCopies()
+    {
+        var resources = new TestResourceModel();
+        TypeDInit.Init(resources);
+        resources.Get<ISaveModel>().Init(resources);
+        resources.Get<IProjectModel>().Init(resources);
+        var provider = resources.Get<IComponentProvider>();
+        provider.Init(resources);
+        using var directory = new TestDirectory();
+        var project = CreateProject(directory.Path);
+        var path = provider.GetPath(project, "Game.Player");
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+        JSON.Serialize(new ComponentDTO
+        {
+            ClassName = "Player", Namespace = "Game",
+            TemplateClass = typeof(LoadableTestTemplate).FullName,
+            BaseInheritedComponent = "", Interfaces = new(),
+            EventGraph = new EventGraph
+            {
+                Nodes = new() { new EventGraphNode { Key = "", X = 42, Y = 90, Width = 320, Height = 240, ConnectedEventsOnly = true, Events = new() { "Game.Ping" } } },
+                Connections = new()
+                {
+                    new EventConnection { Source = "$global", Signal = "Ping", EventType = "Game.Ping", Handler = "OnPing" },
+                    new EventConnection { Source = "", Signal = "Ping", EventType = "Game.Ping", Target = "child", Input = "Hide" }
+                }
+            }
+        }, path);
+        var loaded = provider.Load(project, "Game.Player");
+        var clone = provider.CreateInstance(project, loaded);
+        clone.EventGraph.Nodes[0].Events.Clear();
+        clone.EventGraph.Nodes[0].ConnectedEventsOnly = false;
+        clone.EventGraph.Nodes[0].Width = 400;
+        clone.EventGraph.Nodes[0].Height = 300;
+        clone.EventGraph.Connections[0].Handler = "OtherHandler";
+        clone.EventGraph.Connections[0].Signal = "OtherPing";
+        clone.EventGraph.Connections[1].Input = "Show";
+        Assert.Equal("Game.Ping", Assert.Single(loaded.EventGraph.Nodes[0].Events));
+        Assert.Equal("OnPing", loaded.EventGraph.Connections[0].Handler);
+        Assert.Equal("Ping", loaded.EventGraph.Connections[0].Signal);
+        Assert.Equal("Hide", loaded.EventGraph.Connections[1].Input);
+        Assert.True(loaded.EventGraph.Nodes[0].ConnectedEventsOnly);
+        Assert.Equal(320, loaded.EventGraph.Nodes[0].Width);
+        Assert.Equal(240, loaded.EventGraph.Nodes[0].Height);
+        loaded.EventGraph.Nodes[0].X = 120;
+        var save = new ComponentSaveContext();
+        save.Init(resources, project);
+        save.Components.Add(loaded);
+        await save.SaveAction(project);
+        var reloaded = provider.Load(project, "Game.Player");
+        Assert.Equal(120, reloaded.EventGraph.Nodes[0].X);
+        Assert.True(reloaded.EventGraph.Nodes[0].ConnectedEventsOnly);
+        Assert.Equal(320, reloaded.EventGraph.Nodes[0].Width);
+        Assert.Equal(240, reloaded.EventGraph.Nodes[0].Height);
+        Assert.Equal("Game.Ping", Assert.Single(reloaded.EventGraph.Nodes[0].Events));
+        Assert.Equal("OnPing", reloaded.EventGraph.Connections[0].Handler);
+        Assert.Equal("Ping", reloaded.EventGraph.Connections[0].Signal);
+        Assert.Equal("Hide", reloaded.EventGraph.Connections[1].Input);
+        Assert.Null(reloaded.EventGraph.Connections[1].Handler);
+    }
+
     private static IFormatVersionModel CreateModel()
     {
         var resources = new TestResourceModel();

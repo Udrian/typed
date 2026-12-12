@@ -95,7 +95,9 @@ namespace TypeD.Models.Data.SaveContexts
                                 Access = p.Access.ToString()
                             }).ToList(),
                         RemovedCustomProperties = saveComponent.RemovedCustomProperties.Count == 0
-                            ? null : saveComponent.RemovedCustomProperties.ToList()
+                            ? null : saveComponent.RemovedCustomProperties.ToList(),
+                        EventGraph = saveComponent.EventGraph == null || saveComponent.EventGraph.IsEmpty
+                            ? null : new EventGraph(saveComponent.EventGraph)
                     }, ComponentProvider.GetPath(targetProject, saveComponent));
                 }
 

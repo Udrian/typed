@@ -52,5 +52,8 @@ namespace TypeD.Models.DTO
         /// <summary>Gets or sets deleted custom property names, preventing stale compiled properties from reappearing.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public List<string> RemovedCustomProperties { get; set; }
+        /// <summary>Gets or sets the event connections of the <see cref="Component"/>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public EventGraph EventGraph { get; set; }
     }
 }

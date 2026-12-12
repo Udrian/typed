@@ -213,6 +213,12 @@ namespace TypeD.Models.Data
         /// </summary>
         public List<string> RemovedCustomProperties { get; set; }
 
+        /// <summary>
+        /// Gets or sets the event connections of the component, stored in the component file and generated into the
+        /// component's code.
+        /// </summary>
+        public EventGraph EventGraph { get; set; }
+
         /// <summary>Returns whether a compiled property was deleted from its declaring component.</summary>
         public bool IsRemovedCustomProperty(string declaringTypeName, string propertyName)
         {
@@ -367,6 +373,7 @@ namespace TypeD.Models.Data
             OveriddenProperties = new List<Property>();
             CustomProperties = new List<CustomProperty>();
             RemovedCustomProperties = new List<string>();
+            EventGraph = new EventGraph();
         }
     }
 }
