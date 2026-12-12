@@ -401,6 +401,68 @@ public class FormatVersionTests
     }
 
     [Fact]
+    public async Task EditorPropertyLock_PersistsInChildrenAndSurvivesCloning()
+    {
+        var resources = new TestResourceModel();
+        TypeDInit.Init(resources);
+        resources.Get<ISaveModel>().Init(resources);
+        resources.Get<IProjectModel>().Init(resources);
+        var provider = resources.Get<IComponentProvider>();
+        provider.Init(resources);
+        const string linkName = "$Editor.Link";
+        resources.Get<IHookModel>().AddHook<ExtractPropertiesHook>(hook =>
+        {
+            if (hook.Component.RootBaseComponent.FullName != "Engine.Data") return;
+            hook.Component.EditorPropertyReadOnly = (component, property) =>
+                property.Name == "Health" && component.Properties.Any(item => item.Name == linkName && item.Value != null);
+            hook.Properties.Add(new Property { Name = "ID", Type = typeof(string) });
+            hook.Properties.Add(new Property { Name = "Health", Type = typeof(int), Value = 0 });
+            hook.Properties.Add(new Property { Name = linkName, Type = typeof(string), Hidden = true, GenerateCode = false });
+        });
+        provider.AddBaseTypeComponent(new Component { Namespace = "Engine", ClassName = "Data", Template = new LoadableTestTemplate() });
+        using var directory = new TestDirectory();
+        var project = CreateProject(directory.Path);
+        project.IsClosing = true;
+        var templateClass = typeof(LoadableTestTemplate).FullName;
+        JSON.Serialize(new ComponentDTO
+        {
+            ClassName = "Stats", Namespace = "Game", BaseInheritedComponent = "Engine.Data",
+            TemplateClass = templateClass, Interfaces = new List<string>()
+        }, provider.GetPath(project, "Game.Stats"));
+        JSON.Serialize(new ComponentDTO
+        {
+            ClassName = "Actor", Namespace = "Game", BaseInheritedComponent = "",
+            TemplateClass = templateClass, Interfaces = new List<string>(),
+            Children = new List<ComponentChildDTO>
+            {
+                new()
+                {
+                    ID = "stats-id", FullName = "Game.Stats",
+                    Properties = new List<PropertyDTO>
+                    {
+                        new() { Name = "Health", Value = 42 },
+                        new() { Name = linkName, Value = "template-id" }
+                    }
+                }
+            }
+        }, provider.GetPath(project, "Game.Actor"));
+
+        var actor = provider.Load(project, "Game.Actor");
+        var data = Assert.Single(actor.Children);
+        Assert.True(data.IsPropertyReadOnly(data.Properties.Single(property => property.Name == "Health")));
+        var save = resources.Get<ISaveModel>().GetSaveContext<ComponentSaveContext>(project);
+        save.Components.Add(actor);
+        await save.SaveAction(project);
+        save.Components.Clear();
+
+        var reloaded = Assert.Single(provider.Load(project, "Game.Actor").Children);
+        var cloned = provider.CreateInstance(project, reloaded);
+        Assert.Equal("template-id", cloned.Properties.Single(property => property.Name == linkName).Value);
+        Assert.Equal(42, cloned.Properties.Single(property => property.Name == "Health").Value);
+        Assert.True(cloned.IsPropertyReadOnly(cloned.Properties.Single(property => property.Name == "Health")));
+    }
+
+    [Fact]
     public async Task RenamedPersistedOverride_IsSavedUnderTheNewName()
     {
         var resources = new TestResourceModel();

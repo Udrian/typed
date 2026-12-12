@@ -413,6 +413,7 @@ namespace TypeD.Models.Providers
                 Namespace = source.Namespace,
                 BaseInheritedComponent = source.BaseInheritedComponent,
                 Icon = source.Icon,
+                EditorPropertyReadOnly = source.EditorPropertyReadOnly,
                 Interfaces = new List<Type>(source.Interfaces),
                 Properties = source.Properties.Select(property => new Property(property)).ToList(),
                 OveriddenProperties = (useCurrentValuesAsOverrideBaseline ? source.Properties : source.OveriddenProperties)
