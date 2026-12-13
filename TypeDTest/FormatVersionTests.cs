@@ -42,7 +42,12 @@ public class FormatVersionTests
                 {
                     new EventConnection { Source = "$global", Signal = "Ping", EventType = "Game.Ping", Handler = "OnPing" },
                     new EventConnection { Source = "", Signal = "Ping", EventType = "Game.Ping", Target = "child", Input = "Hide" }
-                }
+                },
+                Groups = new()
+                {
+                    new EventGraphGroup { Id = "group1", Name = "Events", Color = "#80446688", Collapsed = true,
+                        X = -20, Y = 40, Width = 500, Height = 350, Nodes = new() { "", "child" } }
+                },
             }
         }, path);
         var loaded = provider.Load(project, "Game.Player");
@@ -54,6 +59,9 @@ public class FormatVersionTests
         clone.EventGraph.Connections[0].Handler = "OtherHandler";
         clone.EventGraph.Connections[0].Signal = "OtherPing";
         clone.EventGraph.Connections[1].Input = "Show";
+        clone.EventGraph.Groups[0].Name = "Changed";
+        clone.EventGraph.Groups[0].Collapsed = false;
+        clone.EventGraph.Groups[0].Nodes.Clear();
         Assert.Equal("Game.Ping", Assert.Single(loaded.EventGraph.Nodes[0].Events));
         Assert.Equal("OnPing", loaded.EventGraph.Connections[0].Handler);
         Assert.Equal("Ping", loaded.EventGraph.Connections[0].Signal);
@@ -61,6 +69,9 @@ public class FormatVersionTests
         Assert.True(loaded.EventGraph.Nodes[0].ConnectedEventsOnly);
         Assert.Equal(320, loaded.EventGraph.Nodes[0].Width);
         Assert.Equal(240, loaded.EventGraph.Nodes[0].Height);
+        Assert.Equal("Events", loaded.EventGraph.Groups[0].Name);
+        Assert.True(loaded.EventGraph.Groups[0].Collapsed);
+        Assert.Equal(new[] { "", "child" }, loaded.EventGraph.Groups[0].Nodes);
         loaded.EventGraph.Nodes[0].X = 120;
         var save = new ComponentSaveContext();
         save.Init(resources, project);
@@ -76,6 +87,22 @@ public class FormatVersionTests
         Assert.Equal("Ping", reloaded.EventGraph.Connections[0].Signal);
         Assert.Equal("Hide", reloaded.EventGraph.Connections[1].Input);
         Assert.Null(reloaded.EventGraph.Connections[1].Handler);
+        var group = Assert.Single(reloaded.EventGraph.Groups);
+        Assert.Equal("group1", group.Id);
+        Assert.Equal("Events", group.Name);
+        Assert.Equal("#80446688", group.Color);
+        Assert.True(group.Collapsed);
+        Assert.Equal((-20d, 40d, 500d, 350d), (group.X, group.Y, group.Width, group.Height));
+        Assert.Equal(new[] { "", "child" }, group.Nodes);
+    }
+
+    [Fact]
+    public void EventGraphWithOnlyGroupsIsNotEmpty()
+    {
+        var graph = new EventGraph();
+        graph.Groups.Add(new EventGraphGroup());
+        Assert.False(graph.IsEmpty);
+        Assert.False(JsonSerializer.Deserialize<EventGraphGroup>("""{"Name":"Old group"}""").Collapsed);
     }
 
     private static IFormatVersionModel CreateModel()

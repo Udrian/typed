@@ -19,10 +19,12 @@ namespace TypeD.Models.Data
         public List<EventConnection> Connections { get; set; } = new();
         /// <summary>Gets or sets retained handler signatures, including disconnected handlers, so user implementations keep compiling.</summary>
         public List<EventGraphHandler> Handlers { get; set; } = new();
+        /// <summary>Gets or sets the groups used to organize graph nodes.</summary>
+        public List<EventGraphGroup> Groups { get; set; } = new();
 
-        /// <summary>Gets whether the graph has no nodes, connections, or retained handlers.</summary>
+        /// <summary>Gets whether the graph has no nodes, connections, retained handlers, or groups.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
-        public bool IsEmpty => Nodes.Count == 0 && Connections.Count == 0 && Handlers.Count == 0;
+        public bool IsEmpty => Nodes.Count == 0 && Connections.Count == 0 && Handlers.Count == 0 && Groups.Count == 0;
 
         /// <summary>Initializes an empty graph.</summary>
         public EventGraph()
@@ -38,6 +40,7 @@ namespace TypeD.Models.Data
             {
                 Name = handler.Name, EventType = handler.EventType, TargetType = handler.TargetType
             }).ToList() ?? new();
+            Groups = source?.Groups.Select(group => new EventGraphGroup(group)).ToList() ?? new();
         }
 
         /// <summary>Gets the node with <paramref name="key"/>, or <see langword="null"/>.</summary>
@@ -45,6 +48,46 @@ namespace TypeD.Models.Data
 
         /// <summary>Returns whether <paramref name="key"/> is a connector key rather than the component or a descendant.</summary>
         public static bool IsConnectorKey(string key) => key == GlobalKey;
+    }
+
+    /// <summary>A named, colored group of graph nodes and its canvas bounds.</summary>
+    public class EventGraphGroup
+    {
+        /// <summary>Gets or sets the group's unique identifier.</summary>
+        public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        /// <summary>Gets or sets the group's display name.</summary>
+        public string Name { get; set; } = "Group";
+        /// <summary>Gets or sets the background color in Avalonia color notation.</summary>
+        public string Color { get; set; } = "#603A6480";
+        /// <summary>Gets or sets the horizontal position.</summary>
+        public double X { get; set; }
+        /// <summary>Gets or sets the vertical position.</summary>
+        public double Y { get; set; }
+        /// <summary>Gets or sets the width.</summary>
+        public double Width { get; set; } = 400;
+        /// <summary>Gets or sets the height.</summary>
+        public double Height { get; set; } = 300;
+        /// <summary>Gets or sets whether the group's nodes are hidden in the graph.</summary>
+        public bool Collapsed { get; set; }
+        /// <summary>Gets or sets the keys of nodes attached to the group.</summary>
+        public List<string> Nodes { get; set; } = new();
+
+        /// <summary>Initializes a group.</summary>
+        public EventGraphGroup() { }
+
+        /// <summary>Initializes a deep copy of a group.</summary>
+        public EventGraphGroup(EventGraphGroup source)
+        {
+            Id = source.Id;
+            Name = source.Name;
+            Color = source.Color;
+            X = source.X;
+            Y = source.Y;
+            Width = source.Width;
+            Height = source.Height;
+            Collapsed = source.Collapsed;
+            Nodes = source.Nodes.ToList();
+        }
     }
 
     /// <summary>A persistent partial-handler signature owned by the graph's component.</summary>
