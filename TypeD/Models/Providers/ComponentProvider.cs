@@ -197,7 +197,8 @@ namespace TypeD.Models.Providers
                         ? access
                         : CustomPropertyAccess.Public
                 }).ToList() ?? new List<CustomProperty>(),
-                RemovedCustomProperties = dto.RemovedCustomProperties?.ToList() ?? new List<string>()
+                RemovedCustomProperties = dto.RemovedCustomProperties?.ToList() ?? new List<string>(),
+                EventGraph = new EventGraph(dto.EventGraph)
             };
 
             component.DefinitionChildren = new List<Component>(component.Children);
@@ -413,12 +414,14 @@ namespace TypeD.Models.Providers
                 Namespace = source.Namespace,
                 BaseInheritedComponent = source.BaseInheritedComponent,
                 Icon = source.Icon,
+                EditorPropertyReadOnly = source.EditorPropertyReadOnly,
                 Interfaces = new List<Type>(source.Interfaces),
                 Properties = source.Properties.Select(property => new Property(property)).ToList(),
                 OveriddenProperties = (useCurrentValuesAsOverrideBaseline ? source.Properties : source.OveriddenProperties)
                     .Select(property => new Property(property)).ToList(),
                 CustomProperties = source.CustomProperties.Select(property => new CustomProperty(property)).ToList(),
                 RemovedCustomProperties = source.RemovedCustomProperties.ToList(),
+                EventGraph = new EventGraph(source.EventGraph),
                 Template = Activator.CreateInstance(source.Template.GetType()) as ComponentTemplate,
                 Removed = source.Removed,
                 Public = source.Public

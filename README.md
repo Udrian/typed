@@ -4,6 +4,8 @@
 
 TypeD provides component selection, clipboard, camera and history services,
 shared command data, icon/drag helpers, and component-tree move validation.
+`AddNodeCommandData` carries an optional definition so module-provided add-child
+commands can serve browser drops as well as the component picker.
 Primitive bool/string/int/double/enum property definitions are registered by
 TypeD initialization. Numeric text controls live in `TypeD.View.PropertyTemplates`
 and can be reused by both generic and module-specific templates.
@@ -12,6 +14,13 @@ Engine-specific creation dialogs are supplied through
 `CreateComponentDialogHook` and `AddCustomPropertyDialogHook`. The editor knows
 only their TypeD data contracts; loaded modules own the windows and engine
 semantics.
+
+Component definitions also carry an optional, engine-agnostic `EventGraph`: node
+ID paths, signal property names, named target inputs, event payload type names, connections, retained
+handler signatures, node positions and sizes, and per-node port visibility.
+TypeD saves, loads, and deep-copies this data; editor modules interpret
+it and provide the UI and runtime code generation. Empty graphs are omitted from
+component JSON.
 
 ## Module Dependency Loading
 

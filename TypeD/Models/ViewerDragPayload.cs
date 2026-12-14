@@ -3,7 +3,7 @@ using TypeD.Models.Data;
 namespace TypeD.Models
 {
     /// <summary>
-    /// What is currently being dragged from a panel towards the viewer or a property. The drag and drop runs in-process,
+    /// What is currently being dragged between editor panels. The drag and drop runs in-process,
     /// so the payload is shared here instead of being serialized into the drag data.
     /// </summary>
     public static class ViewerDragPayload

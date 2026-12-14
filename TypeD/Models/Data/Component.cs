@@ -213,6 +213,12 @@ namespace TypeD.Models.Data
         /// </summary>
         public List<string> RemovedCustomProperties { get; set; }
 
+        /// <summary>
+        /// Gets or sets the event connections of the component, stored in the component file and generated into the
+        /// component's code.
+        /// </summary>
+        public EventGraph EventGraph { get; set; }
+
         /// <summary>Returns whether a compiled property was deleted from its declaring component.</summary>
         public bool IsRemovedCustomProperty(string declaringTypeName, string propertyName)
         {
@@ -230,6 +236,13 @@ namespace TypeD.Models.Data
         /// are read only, but instances of them added as children to other components are not.
         /// </summary>
         public bool ReadOnly { get; set; }
+
+        /// <summary>Optionally marks individual properties as read-only in the editor without affecting code generation.</summary>
+        public Func<Component, Property, bool> EditorPropertyReadOnly { get; set; }
+
+        /// <summary>Gets whether a property can be edited on this component.</summary>
+        public bool IsPropertyReadOnly(Property property) =>
+            ReadOnly || property.ReadOnly || EditorPropertyReadOnly?.Invoke(this, property) == true;
 
         /// <summary>
         /// The file name of the icon used when no icon has been selected anywhere in the inheritance chain.
@@ -360,6 +373,7 @@ namespace TypeD.Models.Data
             OveriddenProperties = new List<Property>();
             CustomProperties = new List<CustomProperty>();
             RemovedCustomProperties = new List<string>();
+            EventGraph = new EventGraph();
         }
     }
 }

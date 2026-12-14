@@ -177,7 +177,10 @@ namespace TypeD.Models.Providers
             return new Project(Path.GetDirectoryName(path), projectData) { IsConfigurationOnly = true };
         }
 
-        public async Task<Project> Load(string projectFilePath, Action<int> progress, bool regenerateComponentCode = true, Action<ProgressUpdate> report = null)
+        public Task<Project> Load(string projectFilePath, Action<int> progress, bool regenerateComponentCode = true, Action<ProgressUpdate> report = null)
+            => Load(projectFilePath, progress, regenerateComponentCode, report, null);
+
+        public async Task<Project> Load(string projectFilePath, Action<int> progress, bool regenerateComponentCode, Action<ProgressUpdate> report, Action<Project> projectInitialized)
         {
             if (!projectFilePath.EndsWith(".typeo")) return null;
 
@@ -207,6 +210,8 @@ namespace TypeD.Models.Providers
             LoadedProject = project;
             // Preserve project-relative paths used by the editor and game.
             Directory.SetCurrentDirectory(project.Location);
+            project.IsPartiallyLoaded = true;
+            projectInitialized?.Invoke(project);
 
             // Prepare
             Report(10, "Resolving modules");
@@ -242,6 +247,7 @@ namespace TypeD.Models.Providers
             }
 
             ProjectModel.StartWatching(project);
+            project.IsPartiallyLoaded = false;
             Report(100, "Project loaded");
             return project;
         }

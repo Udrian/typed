@@ -33,6 +33,14 @@ namespace TypeD.Models.Providers.Interfaces
         /// <param name="report">Callback reporting what is being done, including subtasks like fetching and building modules.</param>
         /// <returns>The loaded project.</returns>
         public Task<Project> Load(string projectFilePath, Action<int> progress, bool regenerateComponentCode = true, Action<ProgressUpdate> report = null);
+        /// <summary>Loads a project and exposes its initialized state before preparation starts.</summary>
+        /// <param name="projectFilePath">Path of the project file.</param>
+        /// <param name="progress">Callback reporting progress.</param>
+        /// <param name="regenerateComponentCode">Whether component code is regenerated.</param>
+        /// <param name="report">Callback reporting the current loading operation.</param>
+        /// <param name="projectInitialized">Called with the initialized project before module resolution; it may be retained if later loading fails.</param>
+        /// <returns>The loaded project.</returns>
+        public Task<Project> Load(string projectFilePath, Action<int> progress, bool regenerateComponentCode, Action<ProgressUpdate> report, Action<Project> projectInitialized);
         /// <summary>Saves a project.</summary>
         /// <param name="project">The project.</param>
         public Task Save(Project project);
