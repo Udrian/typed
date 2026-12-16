@@ -45,7 +45,7 @@ public class FormatVersionTests
                 },
                 Groups = new()
                 {
-                    new EventGraphGroup { Id = "group1", Name = "Events", Color = "#80446688", Collapsed = true,
+                    new EventGraphGroup { Id = "group1", Name = "Events", Color = "#80446688", Collapsed = true, ContentLocked = true,
                         X = -20, Y = 40, Width = 500, Height = 350, Nodes = new() { "", "child" } }
                 },
             }
@@ -61,6 +61,7 @@ public class FormatVersionTests
         clone.EventGraph.Connections[1].Input = "Show";
         clone.EventGraph.Groups[0].Name = "Changed";
         clone.EventGraph.Groups[0].Collapsed = false;
+        clone.EventGraph.Groups[0].ContentLocked = false;
         clone.EventGraph.Groups[0].Nodes.Clear();
         Assert.Equal("Game.Ping", Assert.Single(loaded.EventGraph.Nodes[0].Events));
         Assert.Equal("OnPing", loaded.EventGraph.Connections[0].Handler);
@@ -71,6 +72,7 @@ public class FormatVersionTests
         Assert.Equal(240, loaded.EventGraph.Nodes[0].Height);
         Assert.Equal("Events", loaded.EventGraph.Groups[0].Name);
         Assert.True(loaded.EventGraph.Groups[0].Collapsed);
+        Assert.True(loaded.EventGraph.Groups[0].ContentLocked);
         Assert.Equal(new[] { "", "child" }, loaded.EventGraph.Groups[0].Nodes);
         loaded.EventGraph.Nodes[0].X = 120;
         var save = new ComponentSaveContext();
@@ -92,6 +94,7 @@ public class FormatVersionTests
         Assert.Equal("Events", group.Name);
         Assert.Equal("#80446688", group.Color);
         Assert.True(group.Collapsed);
+        Assert.True(group.ContentLocked);
         Assert.Equal((-20d, 40d, 500d, 350d), (group.X, group.Y, group.Width, group.Height));
         Assert.Equal(new[] { "", "child" }, group.Nodes);
     }
@@ -102,7 +105,9 @@ public class FormatVersionTests
         var graph = new EventGraph();
         graph.Groups.Add(new EventGraphGroup());
         Assert.False(graph.IsEmpty);
-        Assert.False(JsonSerializer.Deserialize<EventGraphGroup>("""{"Name":"Old group"}""").Collapsed);
+        var oldGroup = JsonSerializer.Deserialize<EventGraphGroup>("""{"Name":"Old group"}""");
+        Assert.False(oldGroup.Collapsed);
+        Assert.False(oldGroup.ContentLocked);
     }
 
     private static IFormatVersionModel CreateModel()

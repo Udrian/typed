@@ -50,11 +50,13 @@ namespace TypeD.Models.Data
         public static bool IsConnectorKey(string key) => key == GlobalKey;
     }
 
-    /// <summary>A named, colored group of graph nodes and its canvas bounds.</summary>
+    /// <summary>A named, colored group of graph nodes and child groups with its canvas bounds.</summary>
     public class EventGraphGroup
     {
         /// <summary>Gets or sets the group's unique identifier.</summary>
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
+        /// <summary>Gets or sets the identifier of the parent group, or null when this is a top-level group.</summary>
+        public string ParentGroupId { get; set; }
         /// <summary>Gets or sets the group's display name.</summary>
         public string Name { get; set; } = "Group";
         /// <summary>Gets or sets the background color in Avalonia color notation.</summary>
@@ -69,6 +71,8 @@ namespace TypeD.Models.Data
         public double Height { get; set; } = 300;
         /// <summary>Gets or sets whether the group's nodes are hidden in the graph.</summary>
         public bool Collapsed { get; set; }
+        /// <summary>Gets or sets whether directly contained nodes and groups are locked against individual movement and resizing.</summary>
+        public bool ContentLocked { get; set; }
         /// <summary>Gets or sets the keys of nodes attached to the group.</summary>
         public List<string> Nodes { get; set; } = new();
 
@@ -79,6 +83,7 @@ namespace TypeD.Models.Data
         public EventGraphGroup(EventGraphGroup source)
         {
             Id = source.Id;
+            ParentGroupId = source.ParentGroupId;
             Name = source.Name;
             Color = source.Color;
             X = source.X;
@@ -86,6 +91,7 @@ namespace TypeD.Models.Data
             Width = source.Width;
             Height = source.Height;
             Collapsed = source.Collapsed;
+            ContentLocked = source.ContentLocked;
             Nodes = source.Nodes.ToList();
         }
     }
