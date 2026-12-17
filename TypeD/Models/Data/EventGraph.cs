@@ -57,6 +57,8 @@ namespace TypeD.Models.Data
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         /// <summary>Gets or sets the identifier of the parent group, or null when this is a top-level group.</summary>
         public string ParentGroupId { get; set; }
+        /// <summary>Gets or sets the child instance whose initial graph layout was imported into this group.</summary>
+        public string ImportedComponentKey { get; set; }
         /// <summary>Gets or sets the group's display name.</summary>
         public string Name { get; set; } = "Group";
         /// <summary>Gets or sets the background color in Avalonia color notation.</summary>
@@ -84,6 +86,7 @@ namespace TypeD.Models.Data
         {
             Id = source.Id;
             ParentGroupId = source.ParentGroupId;
+            ImportedComponentKey = source.ImportedComponentKey;
             Name = source.Name;
             Color = source.Color;
             X = source.X;
@@ -120,6 +123,12 @@ namespace TypeD.Models.Data
         public double? Width { get; set; }
         /// <summary>Gets or sets the node height, or null to fit its visible event ports.</summary>
         public double? Height { get; set; }
+        /// <summary>Gets or sets the hidden marker's horizontal offset from 14 units beyond its visible ancestor's right edge.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public double? HiddenMarkerX { get; set; }
+        /// <summary>Gets or sets the hidden marker's vertical offset from 38 units below its visible ancestor's top edge.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public double? HiddenMarkerY { get; set; }
         /// <summary>Gets or sets whether only event ports with outgoing connections are displayed.</summary>
         public bool ConnectedEventsOnly { get; set; }
         /// <summary>Gets or sets the full names of the event types shown as ports.</summary>
@@ -138,6 +147,8 @@ namespace TypeD.Models.Data
             Y = source.Y;
             Width = source.Width;
             Height = source.Height;
+            HiddenMarkerX = source.HiddenMarkerX;
+            HiddenMarkerY = source.HiddenMarkerY;
             ConnectedEventsOnly = source.ConnectedEventsOnly;
             Events = source.Events.ToList();
         }

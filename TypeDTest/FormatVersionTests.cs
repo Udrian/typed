@@ -37,7 +37,7 @@ public class FormatVersionTests
             BaseInheritedComponent = "", Interfaces = new(),
             EventGraph = new EventGraph
             {
-                Nodes = new() { new EventGraphNode { Key = "", X = 42, Y = 90, Width = 320, Height = 240, ConnectedEventsOnly = true, Events = new() { "Game.Ping" } } },
+                Nodes = new() { new EventGraphNode { Key = "", X = 42, Y = 90, Width = 320, Height = 240, HiddenMarkerX = -25, HiddenMarkerY = 60, ConnectedEventsOnly = true, Events = new() { "Game.Ping" } } },
                 Connections = new()
                 {
                     new EventConnection { Source = "$global", Signal = "Ping", EventType = "Game.Ping", Handler = "OnPing" },
@@ -45,7 +45,7 @@ public class FormatVersionTests
                 },
                 Groups = new()
                 {
-                    new EventGraphGroup { Id = "group1", Name = "Events", Color = "#80446688", Collapsed = true, ContentLocked = true,
+                    new EventGraphGroup { Id = "group1", ImportedComponentKey = "child", Name = "Events", Color = "#80446688", Collapsed = true, ContentLocked = true,
                         X = -20, Y = 40, Width = 500, Height = 350, Nodes = new() { "", "child" } }
                 },
             }
@@ -56,6 +56,8 @@ public class FormatVersionTests
         clone.EventGraph.Nodes[0].ConnectedEventsOnly = false;
         clone.EventGraph.Nodes[0].Width = 400;
         clone.EventGraph.Nodes[0].Height = 300;
+        clone.EventGraph.Nodes[0].HiddenMarkerX = 0;
+        clone.EventGraph.Nodes[0].HiddenMarkerY = 0;
         clone.EventGraph.Connections[0].Handler = "OtherHandler";
         clone.EventGraph.Connections[0].Signal = "OtherPing";
         clone.EventGraph.Connections[1].Input = "Show";
@@ -70,7 +72,10 @@ public class FormatVersionTests
         Assert.True(loaded.EventGraph.Nodes[0].ConnectedEventsOnly);
         Assert.Equal(320, loaded.EventGraph.Nodes[0].Width);
         Assert.Equal(240, loaded.EventGraph.Nodes[0].Height);
+        Assert.Equal(-25, loaded.EventGraph.Nodes[0].HiddenMarkerX);
+        Assert.Equal(60, loaded.EventGraph.Nodes[0].HiddenMarkerY);
         Assert.Equal("Events", loaded.EventGraph.Groups[0].Name);
+        Assert.Equal("child", clone.EventGraph.Groups[0].ImportedComponentKey);
         Assert.True(loaded.EventGraph.Groups[0].Collapsed);
         Assert.True(loaded.EventGraph.Groups[0].ContentLocked);
         Assert.Equal(new[] { "", "child" }, loaded.EventGraph.Groups[0].Nodes);
@@ -84,6 +89,8 @@ public class FormatVersionTests
         Assert.True(reloaded.EventGraph.Nodes[0].ConnectedEventsOnly);
         Assert.Equal(320, reloaded.EventGraph.Nodes[0].Width);
         Assert.Equal(240, reloaded.EventGraph.Nodes[0].Height);
+        Assert.Equal(-25, reloaded.EventGraph.Nodes[0].HiddenMarkerX);
+        Assert.Equal(60, reloaded.EventGraph.Nodes[0].HiddenMarkerY);
         Assert.Equal("Game.Ping", Assert.Single(reloaded.EventGraph.Nodes[0].Events));
         Assert.Equal("OnPing", reloaded.EventGraph.Connections[0].Handler);
         Assert.Equal("Ping", reloaded.EventGraph.Connections[0].Signal);
@@ -91,6 +98,7 @@ public class FormatVersionTests
         Assert.Null(reloaded.EventGraph.Connections[1].Handler);
         var group = Assert.Single(reloaded.EventGraph.Groups);
         Assert.Equal("group1", group.Id);
+        Assert.Equal("child", group.ImportedComponentKey);
         Assert.Equal("Events", group.Name);
         Assert.Equal("#80446688", group.Color);
         Assert.True(group.Collapsed);
@@ -106,6 +114,7 @@ public class FormatVersionTests
         graph.Groups.Add(new EventGraphGroup());
         Assert.False(graph.IsEmpty);
         var oldGroup = JsonSerializer.Deserialize<EventGraphGroup>("""{"Name":"Old group"}""");
+        Assert.Null(oldGroup.ImportedComponentKey);
         Assert.False(oldGroup.Collapsed);
         Assert.False(oldGroup.ContentLocked);
     }
