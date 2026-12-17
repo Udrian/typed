@@ -155,11 +155,14 @@ public class LibraryModelApiTests
     {
         var resources = InitializeResources();
         var model = resources.Get<ISimulationModel>();
+
+        Assert.False(model.IsPlaying);
+        Assert.Null(model.ResolveDeltaTime(0.5));
+
+        model.IsPlaying = true;
+        Assert.Equal(0.5, model.ResolveDeltaTime(0.5));
         var changes = 0;
         model.Changed += () => changes++;
-
-        Assert.True(model.IsPlaying);
-        Assert.Equal(0.5, model.ResolveDeltaTime(0.5));
         model.SpeedMultiplier = 2;
         Assert.Equal(1.0, model.ResolveDeltaTime(0.5));
         model.ForceDeltaTime = true;

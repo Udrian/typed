@@ -49,6 +49,8 @@ namespace TypeD.Models.Data.SettingContexts
         public Setting<string> ExternalEditor { get; set; } = new Setting<string>("code {path}");
         /// <summary>Gets or sets the serialized dock layout.</summary>
         public Setting<string> DockLayout { get; set; } = new Setting<string>(string.Empty);
+        /// <summary>Gets or sets the serialized locations of panels hidden from the dock layout.</summary>
+        public Setting<string> DockPanelLocations { get; set; } = new Setting<string>("{}");
         /// <summary>Gets or sets the order of the toolbar groups.</summary>
         public Setting<string> ToolbarGroupOrder { get; set; } = new Setting<string>(string.Empty);
         /// <summary>Gets or sets the toolbar group rows as a JSON dictionary of names to row numbers.</summary>

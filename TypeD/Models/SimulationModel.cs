@@ -5,7 +5,7 @@ namespace TypeD.Models
     internal sealed class SimulationModel : ISimulationModel
     {
         // Read by the update thread of the viewer while the UI changes them
-        private volatile bool _isPlaying = true;
+        private volatile bool _isPlaying;
         private volatile bool _forceDeltaTime;
         private double _forcedDeltaTime = ISimulationModel.DefaultForcedDeltaTime;
         private double _speedMultiplier = 1;
