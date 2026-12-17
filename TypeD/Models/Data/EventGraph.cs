@@ -1,11 +1,11 @@
 namespace TypeD.Models.Data
 {
     /// <summary>
-    /// The event connections of a component, edited as a graph. Each connection subscribes a generated handler of the
-    /// component or an exposed input on a target node to an event that reaches a node of the graph.
+    /// The event connections of a component, edited as a graph. Connections can route component events through
+    /// graph-owned repeaters before reaching an exposed input or generated handler.
     /// </summary>
-    /// <remarks>Node keys are <see cref="EventGraph.SelfKey"/>, a path of child IDs separated by <c>/</c> from the
-    /// component to a descendant, or the global connector key <see cref="GlobalKey"/>.</remarks>
+    /// <remarks>Component node keys are <see cref="EventGraph.SelfKey"/> or a path of child IDs separated by <c>/</c>.
+    /// Repeater nodes use graph-owned keys, and global event connections use <see cref="GlobalKey"/>.</remarks>
     public class EventGraph
     {
         /// <summary>The key of the component itself.</summary>
@@ -110,11 +110,16 @@ namespace TypeD.Models.Data
         public string TargetType { get; set; }
     }
 
-    /// <summary>A node of an <see cref="EventGraph"/>, with its position and its event ports.</summary>
+    /// <summary>A positioned component or repeater node of an <see cref="EventGraph"/>.</summary>
     public class EventGraphNode
     {
         /// <summary>Gets or sets the key of the node, see <see cref="EventGraph"/>.</summary>
         public string Key { get; set; } = EventGraph.SelfKey;
+        /// <summary>Gets or sets the repeater kind when this is a graph-owned repeater rather than a component node.</summary>
+        public EventRepeaterKind? Repeater { get; set; }
+        /// <summary>Gets or sets the output selection: null for the triggering event, "TypeOEvent" for a new event, or an input name.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string RepeaterOutput { get; set; }
         /// <summary>Gets or sets the horizontal position, or <see langword="null"/> to place the node automatically.</summary>
         public double? X { get; set; }
         /// <summary>Gets or sets the vertical position, or <see langword="null"/> to place the node automatically.</summary>
@@ -143,6 +148,8 @@ namespace TypeD.Models.Data
         public EventGraphNode(EventGraphNode source)
         {
             Key = source.Key;
+            Repeater = source.Repeater;
+            RepeaterOutput = source.RepeaterOutput;
             X = source.X;
             Y = source.Y;
             Width = source.Width;
@@ -152,6 +159,17 @@ namespace TypeD.Models.Data
             ConnectedEventsOnly = source.ConnectedEventsOnly;
             Events = source.Events.ToList();
         }
+    }
+
+    /// <summary>The event-gate behavior of a graph-owned repeater node.</summary>
+    public enum EventRepeaterKind
+    {
+        /// <summary>Immediately emits an output for each event received on its input.</summary>
+        PassThrough,
+        /// <summary>Emits once per frame when both inputs receive an event in that frame.</summary>
+        And,
+        /// <summary>Emits once per frame when either input first receives an event.</summary>
+        Or
     }
 
     /// <summary>

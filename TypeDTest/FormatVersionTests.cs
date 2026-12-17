@@ -37,7 +37,8 @@ public class FormatVersionTests
             BaseInheritedComponent = "", Interfaces = new(),
             EventGraph = new EventGraph
             {
-                Nodes = new() { new EventGraphNode { Key = "", X = 42, Y = 90, Width = 320, Height = 240, HiddenMarkerX = -25, HiddenMarkerY = 60, ConnectedEventsOnly = true, Events = new() { "Game.Ping" } } },
+                Nodes = new() { new EventGraphNode { Key = "", X = 42, Y = 90, Width = 320, Height = 240, HiddenMarkerX = -25, HiddenMarkerY = 60, ConnectedEventsOnly = true, Events = new() { "Game.Ping" } },
+                    new EventGraphNode { Key = "$repeater", Repeater = EventRepeaterKind.And, RepeaterOutput = "B" } },
                 Connections = new()
                 {
                     new EventConnection { Source = "$global", Signal = "Ping", EventType = "Game.Ping", Handler = "OnPing" },
@@ -58,6 +59,7 @@ public class FormatVersionTests
         clone.EventGraph.Nodes[0].Height = 300;
         clone.EventGraph.Nodes[0].HiddenMarkerX = 0;
         clone.EventGraph.Nodes[0].HiddenMarkerY = 0;
+        clone.EventGraph.Nodes[1].RepeaterOutput = "A";
         clone.EventGraph.Connections[0].Handler = "OtherHandler";
         clone.EventGraph.Connections[0].Signal = "OtherPing";
         clone.EventGraph.Connections[1].Input = "Show";
@@ -73,6 +75,7 @@ public class FormatVersionTests
         Assert.Equal(320, loaded.EventGraph.Nodes[0].Width);
         Assert.Equal(240, loaded.EventGraph.Nodes[0].Height);
         Assert.Equal(-25, loaded.EventGraph.Nodes[0].HiddenMarkerX);
+        Assert.Equal("B", loaded.EventGraph.Nodes[1].RepeaterOutput);
         Assert.Equal(60, loaded.EventGraph.Nodes[0].HiddenMarkerY);
         Assert.Equal("Events", loaded.EventGraph.Groups[0].Name);
         Assert.Equal("child", clone.EventGraph.Groups[0].ImportedComponentKey);
@@ -90,6 +93,7 @@ public class FormatVersionTests
         Assert.Equal(320, reloaded.EventGraph.Nodes[0].Width);
         Assert.Equal(240, reloaded.EventGraph.Nodes[0].Height);
         Assert.Equal(-25, reloaded.EventGraph.Nodes[0].HiddenMarkerX);
+        Assert.Equal("B", reloaded.EventGraph.Nodes[1].RepeaterOutput);
         Assert.Equal(60, reloaded.EventGraph.Nodes[0].HiddenMarkerY);
         Assert.Equal("Game.Ping", Assert.Single(reloaded.EventGraph.Nodes[0].Events));
         Assert.Equal("OnPing", reloaded.EventGraph.Connections[0].Handler);
