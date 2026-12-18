@@ -70,7 +70,7 @@ namespace TypeD.Code
             return GetValueCode(type, property?.Value ?? fallback);
         }
 
-        private Dictionary<Component, string> GetPublicChildNames()
+        private Dictionary<Component, string> GetChildNames()
         {
             var names = new Dictionary<Component, string>();
             var used = new HashSet<string>(ReservedNames) { Component.ClassName };
@@ -79,11 +79,11 @@ namespace TypeD.Code
                 foreach (var customProperty in declaring.CustomProperties)
                     used.Add(customProperty.Name);
             }
-            CollectPublicChildren(Component, false, names, used);
+            CollectChildren(Component, false, names, used);
             return names;
         }
 
-        private void CollectPublicChildren(Component parent, bool instanceChildrenOnly, Dictionary<Component, string> names, HashSet<string> used)
+        private void CollectChildren(Component parent, bool instanceChildrenOnly, Dictionary<Component, string> names, HashSet<string> used)
         {
             foreach (var child in parent.Children)
             {
@@ -95,7 +95,7 @@ namespace TypeD.Code
                 if (baseTypeName == DrawStackTypeName)
                 {
                     if (!child.Removed)
-                        CollectPublicChildren(child, false, names, used);
+                        CollectChildren(child, false, names, used);
                     continue;
                 }
                 var isEntity = baseTypeName == "TypeOEngine.Typedeaf.Core.Entities.Entity";
@@ -105,7 +105,7 @@ namespace TypeD.Code
                 if (!isEntity && !isDrawable && !isLogic && !isData)
                     continue;
 
-                if (!definitionChild && child.Public)
+                if (!definitionChild && !child.Removed)
                 {
                     var name = CSharpIdentifier.Sanitize(child.Name);
                     var candidate = name;
@@ -115,14 +115,14 @@ namespace TypeD.Code
                 }
 
                 if (isEntity)
-                    CollectPublicChildren(child, true, names, used);
+                    CollectChildren(child, true, names, used);
             }
         }
 
-        private List<Codalyzer.Property> PublicChildProperties()
+        private List<Codalyzer.Property> ChildProperties()
         {
-            return GetPublicChildNames().Select(pair => new Codalyzer.Property(
-                $"public {pair.Key.FullName} {pair.Value}",
+            return GetChildNames().Select(pair => new Codalyzer.Property(
+                $"{(pair.Key.Public ? "public" : "protected")} {pair.Key.FullName} {pair.Value}",
                 writer =>
                 {
                     if (IsDirectDataChild(pair.Key))
@@ -143,7 +143,7 @@ namespace TypeD.Code
 
         private List<Codalyzer.Property> DynamicTypeDProperties()
         {
-            var properties = PublicChildProperties();
+            var properties = ChildProperties();
             properties.AddRange(CustomPropertyCodes());
             return properties;
         }
@@ -223,13 +223,13 @@ namespace TypeD.Code
             if (Component.Children.Count > 0)
                 Writer.AddLine("//Children");
             var childIndex = 0;
-            var publicNames = GetPublicChildNames();
-            AddChildrenCode(Component, "this", false, ref childIndex, publicNames);
+            var childNames = GetChildNames();
+            AddChildrenCode(Component, "this", false, ref childIndex, childNames);
             if (Component.Children.Count > 0)
                 Writer.NewLine();
         }
 
-        private void AddChildrenCode(Component parent, string parentExpression, bool instanceChildrenOnly, ref int childIndex, Dictionary<Component, string> publicNames, string drawStackVariable = null)
+        private void AddChildrenCode(Component parent, string parentExpression, bool instanceChildrenOnly, ref int childIndex, Dictionary<Component, string> childNames, string drawStackVariable = null)
         {
             foreach (var childComponent in parent.Children)
             {
@@ -245,7 +245,7 @@ namespace TypeD.Code
                     var stackVariable = $"child{childIndex++}";
                     Writer.AddLeftCurlyBracket();
                     Writer.AddLine($"var {stackVariable} = {parentExpression}.CreateDrawStack(\"{childComponent.ID}\", {GetStackPropertyCode(childComponent, "Name", typeof(string), childComponent.Name)}, {GetStackPropertyCode(childComponent, "DrawOrder", typeof(int), 0)}, {GetStackPropertyCode(childComponent, "IgnoreCamera", typeof(bool), false)});");
-                    AddChildrenCode(childComponent, parentExpression, false, ref childIndex, publicNames, stackVariable);
+                    AddChildrenCode(childComponent, parentExpression, false, ref childIndex, childNames, stackVariable);
                     Writer.AddRightCurlyBrackets();
                     continue;
                 }
@@ -261,7 +261,12 @@ namespace TypeD.Code
                     continue;
                 }
 
-                var variableName = $"child{childIndex++}";
+                var localName = $"child{childIndex++}";
+                var directDataChild = isData && IsDirectDataChild(childComponent);
+                // Empty data IDs need not be unique, so their lookup property may return a different instance.
+                var useProperty = childNames.TryGetValue(childComponent, out var childName)
+                    && (!directDataChild || !string.IsNullOrEmpty(childComponent.ID));
+                var childExpression = useProperty ? $"this.{childName}" : localName;
                 if (isData)
                 {
                     if (!definitionChild && childComponent.Removed)
@@ -270,24 +275,26 @@ namespace TypeD.Code
                     var id = EscapeString(childComponent.ID);
                     if (definitionChild)
                     {
-                        Writer.AddLine($"var {variableName} = {parentExpression}.GetDataByID<{childComponent.FullName}>(\"{id}\");");
+                        Writer.AddLine($"var {childExpression} = {parentExpression}.GetDataByID<{childComponent.FullName}>(\"{id}\");");
                         if (childComponent.Removed)
                         {
-                            Writer.AddLine($"if ({variableName} != null) {parentExpression}.DestroyData({variableName});");
+                            Writer.AddLine($"if ({childExpression} != null) {parentExpression}.DestroyData({childExpression});");
                             Writer.AddRightCurlyBrackets();
                             continue;
                         }
                     }
                     else
                     {
-                        Writer.AddLine($"var {variableName} = {parentExpression}.CreateData<{childComponent.FullName}>(\"{id}\");");
-                        if (!IsDirectDataChild(childComponent) && publicNames.TryGetValue(childComponent, out var dataName))
-                            Writer.AddLine($"{dataName} = {variableName};");
+                        var create = $"{parentExpression}.CreateData<{childComponent.FullName}>(\"{id}\")";
+                        if (directDataChild && useProperty)
+                            Writer.AddLine($"{create};");
+                        else
+                            Writer.AddLine($"{(useProperty ? "" : "var ")}{childExpression} = {create};");
                     }
                     foreach (var property in childComponent.Properties)
                     {
                         if (childComponent.HasPropertyOverridesFor(property.Name))
-                            AddPropertyCode(property, $"{variableName}.");
+                            AddPropertyCode(property, $"{childExpression}.");
                     }
                     Writer.AddRightCurlyBrackets();
                     continue;
@@ -301,12 +308,12 @@ namespace TypeD.Code
                 if (definitionChild)
                 {
                     var accessor = isEntity ? "GetEntityByID" : isLogic ? "GetLogicByID" : "GetDrawableByID";
-                    Writer.AddLine($"var {variableName} = {collection}.{accessor}<{childComponent.FullName}>(({parentExpression} as TypeOEngine.Typedeaf.Core.Engine.Interfaces.IHasParent).FullParentPath + {parentExpression}.ID + \"/{childComponent.ID}\");");
+                    Writer.AddLine($"var {childExpression} = {collection}.{accessor}<{childComponent.FullName}>(({parentExpression} as TypeOEngine.Typedeaf.Core.Engine.Interfaces.IHasParent).FullParentPath + {parentExpression}.ID + \"/{childComponent.ID}\");");
                     if (childComponent.Removed)
                     {
                         Writer.AddLine(isEntity
-                            ? $"{variableName}?.Remove();"
-                            : $"if ({variableName} != null) {collection}.Destroy({variableName});");
+                            ? $"{childExpression}?.Remove();"
+                            : $"if ({childExpression} != null) {collection}.Destroy({childExpression});");
                         Writer.AddRightCurlyBrackets();
                         continue;
                     }
@@ -315,22 +322,20 @@ namespace TypeD.Code
                 {
                     var stackArgument = drawStackVariable != null && isEntity ? $", drawStack: {drawStackVariable}" : "";
                     var idArgument = isLogic ? $"id: \"{childComponent.ID}\"" : $"\"{childComponent.ID}\"";
-                    Writer.AddLine($"var {variableName} = {collection}.Create<{childComponent.FullName}>({idArgument}{stackArgument});");
-                    if (publicNames.TryGetValue(childComponent, out var publicName))
-                        Writer.AddLine($"{publicName} = {variableName};");
+                    Writer.AddLine($"{(useProperty ? "" : "var ")}{childExpression} = {collection}.Create<{childComponent.FullName}>({idArgument}{stackArgument});");
                 }
 
                 foreach (var property in childComponent.Properties)
                 {
                     if (childComponent.HasPropertyOverridesFor(property.Name))
                     {
-                        AddPropertyCode(property, $"{variableName}.");
+                        AddPropertyCode(property, $"{childExpression}.");
                     }
                 }
 
                 if (isEntity)
                 {
-                    AddChildrenCode(childComponent, variableName, true, ref childIndex, publicNames);
+                    AddChildrenCode(childComponent, childExpression, true, ref childIndex, childNames);
                 }
 
                 Writer.AddRightCurlyBrackets();

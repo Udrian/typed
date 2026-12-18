@@ -267,7 +267,8 @@ namespace TypeD.Models.Data
         /// </summary>
         public bool Removed { get; set; }
         /// <summary>
-        /// Gets or sets whether this child is exposed to components that contain the component owning it. Children are private by default.
+        /// Gets or sets whether this child is exposed to components that contain the component owning it.
+        /// Generated child properties are public when true and protected when false.
         /// </summary>
         public bool Public { get; set; }
 
