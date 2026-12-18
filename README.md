@@ -6,6 +6,10 @@ TypeD provides component selection, clipboard, camera and history services,
 shared command data, icon/drag helpers, and component-tree move validation.
 `AddNodeCommandData` carries an optional definition so module-provided add-child
 commands can serve browser drops as well as the component picker.
+Component templates can override `MaxInstancesPerParent` to limit active
+children of the same component type per parent, including inherited children.
+The default `-1` is unlimited; `0` disallows adding that type. Parent templates
+overriding `CanAddChild` must call its base implementation.
 Primitive bool/string/int/double/enum property definitions are registered by
 TypeD initialization. Numeric text controls live in `TypeD.View.PropertyTemplates`
 and can be reused by both generic and module-specific templates.

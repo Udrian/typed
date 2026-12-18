@@ -1,4 +1,9 @@
+using TypeD.Code;
+using TypeD.Components;
+using TypeD.Helpers;
+using TypeD.Models;
 using TypeD.Models.Data;
+using TypeD.Models.Interfaces;
 
 namespace TypeDTest;
 public class ComponentChangeTests
@@ -118,6 +123,87 @@ public class ComponentChangeTests
         component.ID = "updated-id";
         Assert.Equal("Renamed", component.Properties[0].Value);
         Assert.Equal("updated-id", component.ID);
+    }
+
+    [Fact]
+    public void ChildInstanceLimit_CountsActiveInstancesOfEachTypeIncludingInheritedChildren()
+    {
+        var inherited = new Component();
+        var parent = Parent(inherited);
+        var child = LimitedChild("Limited", 2);
+        var other = LimitedChild("Other", 2);
+        inherited.Children.Add(LimitedChild("Limited", 2));
+        parent.Children.Add(other);
+
+        Assert.True(parent.Template.CanAddChild(child));
+        var existing = LimitedChild("Limited", 2);
+        parent.Children.Add(existing);
+        Assert.False(parent.Template.CanAddChild(child));
+        Assert.True(parent.Template.CanAddChild(other));
+
+        existing.Removed = true;
+        Assert.True(parent.Template.CanAddChild(child));
+        inherited.Children[0].Removed = true;
+        Assert.True(parent.Template.CanAddChild(child));
+    }
+
+    [Fact]
+    public void ChildInstanceLimit_SupportsUnlimitedZeroAndRejectsInvalidLimits()
+    {
+        var parent = Parent();
+        var child = LimitedChild("Child", -1);
+        parent.Children.Add(LimitedChild("Child", -1));
+        Assert.True(parent.Template.CanAddChild(child));
+        ((TestTemplate)child.Template).Limit = 0;
+        Assert.False(parent.Template.CanAddChild(child));
+        ((TestTemplate)child.Template).Limit = -2;
+        Assert.Throws<InvalidOperationException>(() => parent.Template.CanAddChild(child));
+    }
+
+    [Fact]
+    public void ChildInstanceLimit_RejectsMovesAndRestoresWhenParentIsFull()
+    {
+        var parent = Parent();
+        var occupied = LimitedChild("Limited", 1);
+        var removed = LimitedChild("Limited", 1);
+        removed.Removed = true;
+        typeof(Component).GetProperty(nameof(Component.ParentComponent)).SetValue(removed, parent);
+        var source = Parent();
+        var moving = LimitedChild("Limited", 1);
+        typeof(Component).GetProperty(nameof(Component.ParentComponent)).SetValue(moving, source);
+        source.Children.Add(moving);
+
+        Assert.True(ComponentMoveRules.TryResolve(moving, parent, MovePosition.Child, out _, out _));
+        parent.Children.AddRange([occupied, removed]);
+        Assert.False(ComponentMoveRules.TryResolve(moving, parent, MovePosition.Child, out _, out _));
+        var model = (IComponentModel)Activator.CreateInstance(typeof(Component).Assembly.GetType("TypeD.Models.ComponentModel", true));
+        Assert.Throws<InvalidOperationException>(() => model.SetRemoved(null, removed, false));
+        Assert.True(removed.Removed);
+    }
+
+    private static Component Parent(Component inherited = null)
+    {
+        var template = new TestTemplate();
+        var parent = new Component { ClassName = "Parent", Namespace = "Example", BaseInheritedComponent = inherited, Template = template };
+        typeof(ComponentTemplate).GetProperty(nameof(ComponentTemplate.Component)).SetValue(template, parent);
+        return parent;
+    }
+
+    private static Component LimitedChild(string name, int limit) =>
+        new Component { ClassName = name, Namespace = "Example", Template = new TestTemplate { Limit = limit } };
+
+    private sealed class TestTemplate : ComponentTemplate<TestCode>
+    {
+        public int Limit { get; set; } = -1;
+        public override int MaxInstancesPerParent => Limit;
+        public override void ChildrenFilter(FilterHelper filter) => filter.Filters = "Example.Limited;";
+    }
+
+    private sealed class TestCode(Component component) : ComponentTypeCode(component)
+    {
+        public override Type TypeOBaseType => typeof(object);
+        protected override void InitClass() { }
+        protected override void InitTypeDClass() { }
     }
 
     private static Component CreateComponent(string value)

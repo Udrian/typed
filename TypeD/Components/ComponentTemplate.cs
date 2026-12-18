@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using TypeD.Code;
 using TypeD.Helpers;
 using TypeD.Models.Data;
@@ -26,6 +27,11 @@ namespace TypeD.Components
         /// Gets whether this component template permits child components.
         /// </summary>
         public virtual bool CanHaveChildren => true;
+        /// <summary>
+        /// Gets the maximum number of instances of this component type per parent, including inherited children.
+        /// A value of -1 permits any number.
+        /// </summary>
+        public virtual int MaxInstancesPerParent => -1;
 
         // Constructors
         internal ComponentTemplate() { }
@@ -50,13 +56,27 @@ namespace TypeD.Components
         /// <summary>
         /// Determines whether the given component may be added as a new child of <see cref="Component"/>, on top of the
         /// type rules of <see cref="ChildrenFilter"/>. Override to limit what the component accepts, e.g. the number of
-        /// children of a kind. It is not consulted when an existing child is reordered within its parent.
+        /// children of a kind. Overrides must call the base implementation to enforce the child's instance limit.
+        /// It is not consulted when an existing child is reordered within its parent.
         /// </summary>
         /// <param name="child">The component that would be added.</param>
         /// <returns><see langword="true"/> if the child may be added; otherwise, <see langword="false"/>.</returns>
         public virtual bool CanAddChild(Component child)
         {
-            return CanHaveChildren;
+            if (!CanHaveChildren)
+                return false;
+            var limit = child.Template?.MaxInstancesPerParent ?? -1;
+            if (limit < -1)
+                throw new InvalidOperationException($"Invalid instance limit {limit} for {child.FullName}.");
+            if (limit == -1)
+                return true;
+            if (Component == null)
+                throw new InvalidOperationException("The parent component template is not initialized.");
+
+            var count = 0;
+            for (var parent = Component; parent != null; parent = parent.BaseInheritedComponent)
+                count += parent.Children.Count(existing => !existing.Removed && existing.FullName == child.FullName);
+            return count < limit;
         }
     }
 

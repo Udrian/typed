@@ -136,6 +136,12 @@ namespace TypeD.Models.Data
         public double? HiddenMarkerY { get; set; }
         /// <summary>Gets or sets whether only event ports with outgoing connections are displayed.</summary>
         public bool ConnectedEventsOnly { get; set; }
+        /// <summary>Gets or sets optional alias filters keyed by signal name and payload type.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, string> SignalAliases { get; set; }
+        /// <summary>Gets or sets the additional alias-specific ports for each signal.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, List<string>> SignalAliasPorts { get; set; }
         /// <summary>Gets or sets the full names of the event types shown as ports.</summary>
         public List<string> Events { get; set; } = new();
 
@@ -157,6 +163,8 @@ namespace TypeD.Models.Data
             HiddenMarkerX = source.HiddenMarkerX;
             HiddenMarkerY = source.HiddenMarkerY;
             ConnectedEventsOnly = source.ConnectedEventsOnly;
+            SignalAliases = source.SignalAliases == null ? null : new Dictionary<string, string>(source.SignalAliases, StringComparer.Ordinal);
+            SignalAliasPorts = source.SignalAliasPorts?.ToDictionary(pair => pair.Key, pair => pair.Value.ToList(), StringComparer.Ordinal);
             Events = source.Events.ToList();
         }
     }
@@ -187,6 +195,9 @@ namespace TypeD.Models.Data
         public string Target { get; set; } = EventGraph.SelfKey;
         /// <summary>Gets or sets the exposed signal property's name; null identifies a legacy type-only connection.</summary>
         public string Signal { get; set; }
+        /// <summary>Gets or sets the source alias; an empty string explicitly selects the unfiltered signal.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string SourceAlias { get; set; }
         /// <summary>Gets or sets the named input on the target; null retains the generated partial-handler connection.</summary>
         public string Input { get; set; }
         /// <summary>Gets or sets the name of the generated partial handler method.</summary>
@@ -203,6 +214,7 @@ namespace TypeD.Models.Data
             Source = source.Source;
             EventType = source.EventType;
             Signal = source.Signal;
+            SourceAlias = source.SourceAlias;
             Input = source.Input;
             Target = source.Target;
             Handler = source.Handler;

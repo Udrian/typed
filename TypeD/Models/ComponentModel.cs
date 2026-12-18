@@ -105,6 +105,8 @@ namespace TypeD.Models
             if (parent == null || child.Removed == removed)
                 return;
 
+            if (!removed && parent.Template?.CanAddChild(child) == false)
+                throw new InvalidOperationException($"{parent.FullName} does not allow restoring {child.FullName}.");
             child.Removed = removed;
             var rootComponent = GetRootComponent(parent);
             ComponentProvider.Save(project, rootComponent);
