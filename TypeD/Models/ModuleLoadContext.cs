@@ -27,6 +27,13 @@ namespace TypeD.Models
             return LoadFromStream(assembly, pdb);
         }
 
+        internal static Assembly FindSharedDependency(AssemblyName name)
+        {
+            if (name.Name == null) return null;
+            lock (SharedDependencyLock)
+                return SharedDependencies.GetValueOrDefault(name.Name);
+        }
+
         protected override Assembly Load(AssemblyName assemblyName)
         {
             // Other modules resolve to their latest loaded version, and the editor's own assemblies are shared through the default context

@@ -1,5 +1,6 @@
 using TypeD.Commands;
 using TypeD.Models.Data;
+using System.Text.Json;
 
 namespace TypeD.Models.Interfaces
 {
@@ -25,6 +26,27 @@ namespace TypeD.Models.Interfaces
             string scope,
             string defaultShortcut,
             Action<object> execute,
+            Predicate<object> canExecute = null,
+            Func<object> parameterProvider = null);
+        /// <summary>Registers a synchronous command that also accepts a validated JSON payload.</summary>
+        /// <param name="id">The unique command id.</param>
+        /// <param name="name">The display name.</param>
+        /// <param name="description">The command description.</param>
+        /// <param name="scope">The scope the command applies to.</param>
+        /// <param name="defaultShortcut">The default shortcut, or null.</param>
+        /// <param name="execute">The synchronous action to run. Do not pass an async void delegate.</param>
+        /// <param name="jsonParameterParser">Validates the payload and produces the action's parameter, or throws on invalid input.</param>
+        /// <param name="canExecute">Optional execution condition.</param>
+        /// <param name="parameterProvider">Optional parameter provider for UI invocation.</param>
+        /// <returns>A registration to dispose when the command's owner unloads.</returns>
+        IDisposable RegisterJson(
+            string id,
+            string name,
+            string description,
+            string scope,
+            string defaultShortcut,
+            Action<object> execute,
+            Func<JsonElement, object> jsonParameterParser,
             Predicate<object> canExecute = null,
             Func<object> parameterProvider = null);
         /// <summary>Registers a command that is implemented by a custom command.</summary>
@@ -54,6 +76,12 @@ namespace TypeD.Models.Interfaces
         /// <param name="parameter">The command parameter, or <c>null</c> to use the registered parameter provider.</param>
         /// <returns><c>true</c> if the command was found and executed.</returns>
         bool Execute(string id, object parameter = null);
+        /// <summary>Validates a JSON payload and runs an opted-in synchronous command, checking its execution condition.</summary>
+        /// <param name="id">The command id.</param>
+        /// <param name="payload">The command-specific JSON object.</param>
+        /// <exception cref="ArgumentException">The command is unknown, unsupported, or the payload is invalid.</exception>
+        /// <exception cref="InvalidOperationException">The command cannot currently execute.</exception>
+        void ExecuteJson(string id, JsonElement payload);
         /// <summary>Runs the command bound to a shortcut.</summary>
         /// <param name="shortcut">The shortcut, e.g. "Ctrl+S".</param>
         /// <param name="scope">The scope the shortcut was pressed in.</param>

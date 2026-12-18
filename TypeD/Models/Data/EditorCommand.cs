@@ -1,4 +1,5 @@
 using TypeD.Commands;
+using System.Text.Json;
 
 namespace TypeD.Models.Data
 {
@@ -41,8 +42,11 @@ namespace TypeD.Models.Data
         public string Shortcut { get; set; }
         /// <summary>Gets the shortcut text for display, or "No shortcut" when none is bound.</summary>
         public string ShortcutDisplay => string.IsNullOrWhiteSpace(Shortcut) ? "No shortcut" : Shortcut;
+        /// <summary>Gets whether this command accepts a JSON payload.</summary>
+        public bool SupportsJson => JsonParameterParser != null;
 
         internal Action<object> ExecuteAction { get; }
+        internal Func<JsonElement, object> JsonParameterParser { get; }
         internal Predicate<object> CanExecuteAction { get; }
         internal Func<object> ParameterProvider { get; }
         internal CustomCommand RegisteredCustomCommand { get; }
@@ -56,7 +60,8 @@ namespace TypeD.Models.Data
             Action<object> execute,
             Predicate<object> canExecute,
             Func<object> parameterProvider,
-            CustomCommand registeredCustomCommand = null)
+            CustomCommand registeredCustomCommand = null,
+            Func<JsonElement, object> jsonParameterParser = null)
         {
             Id = id;
             Name = name;
@@ -68,6 +73,7 @@ namespace TypeD.Models.Data
             CanExecuteAction = canExecute;
             ParameterProvider = parameterProvider;
             RegisteredCustomCommand = registeredCustomCommand;
+            JsonParameterParser = jsonParameterParser;
         }
 
         /// <summary>Determines whether the command can currently run.</summary>

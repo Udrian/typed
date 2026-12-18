@@ -30,6 +30,9 @@ across those contexts. This keeps native binding state, such as OpenTK's OpenGL
 entry points, consistent between an embedded viewer and its engine module.
 Registered modules still resolve to their latest loaded assembly before shared
 dependency lookup.
+Game assemblies also resolve already-loaded shared dependencies through this
+lookup, so direct references to types such as OpenTK input enums use the same
+assembly and binding state as the modules.
 
 Restart the editor after changing loader behavior or native dependency bindings;
 already-loaded assembly copies cannot be merged in a running process.

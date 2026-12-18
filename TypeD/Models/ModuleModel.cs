@@ -462,7 +462,11 @@ namespace TypeD.Models
         static ModuleModel()
         {
             // Lets the game, which is loaded in its own context, and the editor find the latest version of a module
-            AppDomain.CurrentDomain.AssemblyResolve += (_, e) => FindModuleAssembly(new AssemblyName(e.Name));
+            AppDomain.CurrentDomain.AssemblyResolve += (_, e) =>
+            {
+                var name = new AssemblyName(e.Name);
+                return FindModuleAssembly(name) ?? ModuleLoadContext.FindSharedDependency(name);
+            };
         }
 
         // The editor is built with these assemblies, so they are shared with it instead of loaded again

@@ -39,6 +39,30 @@ public class ModuleLoadContextTests
     }
 
     [Fact]
+    public void GameAssembly_ResolvesDependenciesAlreadyLoadedByModules()
+    {
+        using var dependency = new DependencyFixture();
+        var shared = CreateContext("module", dependency.Folder).LoadFromAssemblyName(dependency.Name);
+        shared.GetType("BindingState").GetField("Initialized").SetValue(null, true);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(
+            typeof(TypeDInit).Assembly.GetType("TypeD.Models.ModuleModel", true).TypeHandle);
+
+        var gameName = new AssemblyName("TestGame-" + Guid.NewGuid().ToString("N"));
+        var game = new PersistedAssemblyBuilder(gameName, typeof(object).Assembly);
+        var type = game.DefineDynamicModule(gameName.Name).DefineType("GameCode", TypeAttributes.Public);
+        var method = type.DefineMethod("ReadBindingState", MethodAttributes.Public | MethodAttributes.Static, typeof(bool), Type.EmptyTypes);
+        var il = method.GetILGenerator();
+        il.Emit(OpCodes.Ldsfld, shared.GetType("BindingState").GetField("Initialized"));
+        il.Emit(OpCodes.Ret);
+        type.CreateType();
+        using var bytes = new MemoryStream();
+        game.Save(bytes);
+
+        var loadedGame = Assembly.Load(bytes.ToArray());
+        Assert.True((bool)loadedGame.GetType("GameCode").GetMethod("ReadBindingState").Invoke(null, null));
+    }
+
+    [Fact]
     public void ModuleAssemblies_StillLoadSeparateInstancesForReloads()
     {
         using var dependency = new DependencyFixture();

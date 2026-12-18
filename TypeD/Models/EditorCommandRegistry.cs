@@ -2,6 +2,8 @@ using TypeD.Commands;
 using TypeD.Models.Data;
 using TypeD.Models.Data.SettingContexts;
 using TypeD.Models.Interfaces;
+using System.Text.Json;
+using System.Runtime.CompilerServices;
 
 namespace TypeD.Models
 {
@@ -79,6 +81,25 @@ namespace TypeD.Models
                 null);
         }
 
+        public IDisposable RegisterJson(
+            string id,
+            string name,
+            string description,
+            string scope,
+            string defaultShortcut,
+            Action<object> execute,
+            Func<JsonElement, object> jsonParameterParser,
+            Predicate<object> canExecute = null,
+            Func<object> parameterProvider = null)
+        {
+            ArgumentNullException.ThrowIfNull(jsonParameterParser);
+            ArgumentNullException.ThrowIfNull(execute);
+            if (execute.Method.IsDefined(typeof(AsyncStateMachineAttribute), false))
+                throw new ArgumentException("JSON commands must execute synchronously; async void handlers are not supported.", nameof(execute));
+            return Register(id, name, description, scope, defaultShortcut, execute, canExecute,
+                parameterProvider, null, jsonParameterParser);
+        }
+
         public IDisposable Register(
             string id,
             string name,
@@ -112,7 +133,8 @@ namespace TypeD.Models
             Action<object> execute,
             Predicate<object> canExecute,
             Func<object> parameterProvider,
-            CustomCommand registeredCustomCommand)
+            CustomCommand registeredCustomCommand,
+            Func<JsonElement, object> jsonParameterParser = null)
         {
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("A command ID is required.", nameof(id));
@@ -129,7 +151,8 @@ namespace TypeD.Models
                 execute,
                 canExecute,
                 parameterProvider,
-                registeredCustomCommand);
+                registeredCustomCommand,
+                jsonParameterParser);
 
             var shortcutOverrides = SettingModel.GetContext<MainWindowSettingContext>()?.ShortcutOverrides.Value;
             if (shortcutOverrides != null && shortcutOverrides.TryGetValue(id, out var shortcut))
@@ -166,6 +189,26 @@ namespace TypeD.Models
 
             registration.Command.ExecuteAction(resolvedParameter);
             return true;
+        }
+
+        public void ExecuteJson(string id, JsonElement payload)
+        {
+            EditorCommand command;
+            lock (SyncRoot)
+            {
+                if (string.IsNullOrWhiteSpace(id) || !RegisteredCommands.TryGetValue(id, out var registration))
+                    throw new ArgumentException($"Unknown editor command '{id}'.", nameof(id));
+                command = registration.Command;
+            }
+            if (!command.SupportsJson)
+                throw new ArgumentException($"Editor command '{id}' does not support JSON execution.", nameof(id));
+            if (payload.ValueKind != JsonValueKind.Object)
+                throw new ArgumentException("The command payload must be a JSON object.", nameof(payload));
+
+            var parameter = command.ResolveParameter(command.JsonParameterParser(payload));
+            if (!command.CanExecute(parameter))
+                throw new InvalidOperationException($"Editor command '{id}' cannot currently execute.");
+            command.ExecuteAction(parameter);
         }
 
         public bool TryExecuteShortcut(string shortcut, string scope, object parameter = null)
