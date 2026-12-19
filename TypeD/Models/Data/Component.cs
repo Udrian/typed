@@ -242,7 +242,8 @@ namespace TypeD.Models.Data
 
         /// <summary>Gets whether a property can be edited on this component.</summary>
         public bool IsPropertyReadOnly(Property property) =>
-            ReadOnly || property.ReadOnly || EditorPropertyReadOnly?.Invoke(this, property) == true;
+            ReadOnly || property.ReadOnly || (IsInherited && Template?.CanOverrideInInstance == false)
+                || EditorPropertyReadOnly?.Invoke(this, property) == true;
 
         /// <summary>
         /// The file name of the icon used when no icon has been selected anywhere in the inheritance chain.

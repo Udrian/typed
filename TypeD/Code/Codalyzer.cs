@@ -149,6 +149,9 @@ namespace TypeD.Code
         public class Function
         {
             // Properties
+            /// <summary>Gets or sets the attribute lines written above the method.</summary>
+            public List<string> Attributes { get; set; }
+
             /// <summary>
             /// Gets or sets the definition or description associated with the current <see cref="Function"/>.
             /// </summary>
@@ -207,6 +210,8 @@ namespace TypeD.Code
             /// be <see langword="null"/>.</param>
             public void Generate(CodeWriter writer)
             {
+                foreach (var attribute in Attributes ?? new List<string>())
+                    writer.AddLine(attribute);
                 if (Body == null)
                 {
                     writer.AddLine($"{Definition};");

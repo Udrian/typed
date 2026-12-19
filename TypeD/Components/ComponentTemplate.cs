@@ -33,6 +33,12 @@ namespace TypeD.Components
         /// </summary>
         public virtual int MaxInstancesPerParent => -1;
 
+        /// <summary>Gets whether inherited instances of this component may be changed independently.</summary>
+        public virtual bool CanOverrideInInstance => true;
+
+        /// <summary>Determines whether this component is allowed under the specified parent.</summary>
+        public virtual bool CanAddToParent(Component parent) => true;
+
         // Constructors
         internal ComponentTemplate() { }
 
@@ -64,6 +70,8 @@ namespace TypeD.Components
         public virtual bool CanAddChild(Component child)
         {
             if (!CanHaveChildren)
+                return false;
+            if (child.Template?.CanAddToParent(Component) == false)
                 return false;
             var limit = child.Template?.MaxInstancesPerParent ?? -1;
             if (limit < -1)

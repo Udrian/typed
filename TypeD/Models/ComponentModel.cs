@@ -105,6 +105,8 @@ namespace TypeD.Models
             if (parent == null || child.Removed == removed)
                 return;
 
+            if (removed && child.IsInherited && child.Template?.CanOverrideInInstance == false)
+                throw new InvalidOperationException($"{child.FullName} cannot be removed from an instance of {parent.FullName}.");
             if (!removed && parent.Template?.CanAddChild(child) == false)
                 throw new InvalidOperationException($"{parent.FullName} does not allow restoring {child.FullName}.");
             child.Removed = removed;

@@ -19,12 +19,17 @@ namespace TypeD.Models.Data
         public List<EventConnection> Connections { get; set; } = new();
         /// <summary>Gets or sets retained handler signatures, including disconnected handlers, so user implementations keep compiling.</summary>
         public List<EventGraphHandler> Handlers { get; set; } = new();
+        /// <summary>Gets or sets the named handler inputs declared by this reusable component.</summary>
+        public List<EventGraphPort> Inputs { get; set; } = new();
+        /// <summary>Gets or sets the named event signals declared by this reusable component.</summary>
+        public List<EventGraphPort> Emitters { get; set; } = new();
         /// <summary>Gets or sets the groups used to organize graph nodes.</summary>
         public List<EventGraphGroup> Groups { get; set; } = new();
 
         /// <summary>Gets whether the graph has no nodes, connections, retained handlers, or groups.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
-        public bool IsEmpty => Nodes.Count == 0 && Connections.Count == 0 && Handlers.Count == 0 && Groups.Count == 0;
+        public bool IsEmpty => Nodes.Count == 0 && Connections.Count == 0 && Handlers.Count == 0 &&
+            Inputs.Count == 0 && Emitters.Count == 0 && Groups.Count == 0;
 
         /// <summary>Initializes an empty graph.</summary>
         public EventGraph()
@@ -40,6 +45,8 @@ namespace TypeD.Models.Data
             {
                 Name = handler.Name, EventType = handler.EventType, TargetType = handler.TargetType
             }).ToList() ?? new();
+            Inputs = source?.Inputs.Select(port => new EventGraphPort { Name = port.Name, EventType = port.EventType }).ToList() ?? new();
+            Emitters = source?.Emitters.Select(port => new EventGraphPort { Name = port.Name, EventType = port.EventType }).ToList() ?? new();
             Groups = source?.Groups.Select(group => new EventGraphGroup(group)).ToList() ?? new();
         }
 
@@ -48,6 +55,15 @@ namespace TypeD.Models.Data
 
         /// <summary>Returns whether <paramref name="key"/> is a connector key rather than the component or a descendant.</summary>
         public static bool IsConnectorKey(string key) => key == GlobalKey;
+    }
+
+    /// <summary>A named, typed input or emitter declared on a reusable component.</summary>
+    public class EventGraphPort
+    {
+        /// <summary>Gets or sets the public C# member name.</summary>
+        public string Name { get; set; }
+        /// <summary>Gets or sets the event payload type's full name.</summary>
+        public string EventType { get; set; }
     }
 
     /// <summary>A named, colored group of graph nodes and child groups with its canvas bounds.</summary>
@@ -117,6 +133,9 @@ namespace TypeD.Models.Data
         public string Key { get; set; } = EventGraph.SelfKey;
         /// <summary>Gets or sets the repeater kind when this is a graph-owned repeater rather than a component node.</summary>
         public EventRepeaterKind? Repeater { get; set; }
+        /// <summary>Gets or sets the implementation name of a graph-owned condition repeater, or null for other nodes.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public string CustomConditionName { get; set; }
         /// <summary>Gets or sets the output selection: null for the triggering event, "TypeOEvent" for a new event, or an input name.</summary>
         [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         public string RepeaterOutput { get; set; }
@@ -155,6 +174,7 @@ namespace TypeD.Models.Data
         {
             Key = source.Key;
             Repeater = source.Repeater;
+            CustomConditionName = source.CustomConditionName;
             RepeaterOutput = source.RepeaterOutput;
             X = source.X;
             Y = source.Y;
