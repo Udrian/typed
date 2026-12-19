@@ -129,8 +129,10 @@ namespace TypeD.Helpers
                     VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center
                 }
             };
-            Avalonia.Controls.ToolTip.SetTip(grip, panel is ToolbarPanel
-                ? $"Drag the {group.Name} toolbar; drop above or below the toolbar to create a row"
+            Avalonia.Controls.ToolTip.SetTip(grip, panel is ToolbarPanel toolbarPanel
+                ? toolbarPanel.GroupDragFinished != null
+                    ? $"Drag the {group.Name} toolbar to rearrange it or attach it to a panel"
+                    : $"Drag the {group.Name} toolbar; drop above or below the toolbar to create a row"
                 : $"Drag to move the {group.Name} toolbar");
 
             var container = new Avalonia.Controls.Border()
@@ -264,9 +266,10 @@ namespace TypeD.Helpers
                 if (!dragging)
                     return;
 
-                if (panel is ToolbarPanel toolbarPanel)
+                if (container.Parent is ToolbarPanel toolbarPanel)
                 {
-                    toolbarPanel.ShowDropPreview(e.GetPosition(panel));
+                    if (toolbarPanel.GroupDragMoved?.Invoke(container, e) != true)
+                        toolbarPanel.ShowDropPreview(e.GetPosition(toolbarPanel));
                     e.Handled = true;
                     return;
                 }
@@ -298,13 +301,15 @@ namespace TypeD.Helpers
                     return;
                 dragging = false;
                 container.Opacity = 1;
-                var position = e.GetPosition(panel);
+                var toolbarPanel = container.Parent as ToolbarPanel;
+                var position = e.GetPosition(toolbarPanel ?? panel);
                 e.Pointer.Capture(null);
-                if (panel is ToolbarPanel toolbarPanel)
+                if (toolbarPanel != null)
                 {
                     toolbarPanel.ShowDropPreview(null);
-                    toolbarPanel.MoveGroup(container, position);
-                    onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
+                    if (toolbarPanel.GroupDragFinished?.Invoke(container, e) != true)
+                        toolbarPanel.MoveGroup(container, position);
+                    onOrderChanged?.Invoke(toolbarPanel.Children.Select(c => (string)c.Tag).ToList());
                 }
                 else
                     onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
@@ -317,8 +322,11 @@ namespace TypeD.Helpers
                 {
                     dragging = false;
                     container.Opacity = 1;
-                    if (panel is ToolbarPanel toolbarPanel)
+                    if (container.Parent is ToolbarPanel toolbarPanel)
+                    {
                         toolbarPanel.ShowDropPreview(null);
+                        toolbarPanel.GroupDragCanceled?.Invoke();
+                    }
                     else
                         onOrderChanged?.Invoke(panel.Children.Select(c => (string)c.Tag).ToList());
                 }

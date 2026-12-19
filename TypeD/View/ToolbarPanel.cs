@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Media;
 
 namespace TypeD.View
@@ -13,6 +14,13 @@ namespace TypeD.View
 
         /// <summary>Called after a group is dropped in a new position.</summary>
         public Action<IReadOnlyList<string>, IReadOnlyDictionary<string, int>> LayoutChanged { get; set; }
+
+        /// <summary>Handles dragging a group between toolbar hosts.</summary>
+        public Func<Control, PointerEventArgs, bool> GroupDragMoved { get; set; }
+        /// <summary>Handles dropping a group between toolbar hosts.</summary>
+        public Func<Control, PointerEventArgs, bool> GroupDragFinished { get; set; }
+        /// <summary>Clears any external drag preview.</summary>
+        public Action GroupDragCanceled { get; set; }
 
         /// <summary>Restores the row of each group; unlisted groups start in the first row.</summary>
         public void SetRows(IReadOnlyDictionary<string, int> rows)
