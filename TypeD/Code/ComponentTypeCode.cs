@@ -58,7 +58,7 @@ namespace TypeD.Code
         {
             "ID", "Name", "Pause", "Hidden", "DrawOrder", "Parent", "Entities", "Drawables", "Game", "Scene", "Context",
             "Initialize", "Update", "Draw", "Remove", "Destroy", "Position", "Size", "Origin", "Rotation", "Scale", "Logics",
-            "FullParentPath", "Visible", "Enabled", "CreateData", "GetDataByID", "DestroyData"
+            "FullParentPath", "Visible", "Enabled", "CreateData", "GetData", "DestroyData"
         };
 
         private const string DrawStackTypeName = "TypeOEngine.Typedeaf.Core.Engine.DrawStack";
@@ -126,7 +126,7 @@ namespace TypeD.Code
                 writer =>
                 {
                     if (IsDirectDataChild(pair.Key))
-                        writer.AddLine($"get => GetDataByID<{pair.Key.FullName}>(\"{EscapeString(pair.Key.ID)}\");");
+                        writer.AddLine($"get => GetData<{pair.Key.FullName}>();");
                     else
                     {
                         writer.AddLine("get;");
@@ -231,7 +231,7 @@ namespace TypeD.Code
 
         private void AddChildrenCode(Component parent, string parentExpression, bool instanceChildrenOnly, ref int childIndex, Dictionary<Component, string> childNames, string drawStackVariable = null)
         {
-            foreach (var childComponent in parent.Children)
+            foreach (var childComponent in parent.Children.OrderBy(child => child.RootBaseComponent.FullName == EntityDataTypeName ? 0 : 1))
             {
                 var definitionChild = instanceChildrenOnly && parent.DefinitionChildren.Contains(childComponent);
                 if (definitionChild && !childComponent.HasChanges)
@@ -263,9 +263,7 @@ namespace TypeD.Code
 
                 var localName = $"child{childIndex++}";
                 var directDataChild = isData && IsDirectDataChild(childComponent);
-                // Empty data IDs need not be unique, so their lookup property may return a different instance.
-                var useProperty = childNames.TryGetValue(childComponent, out var childName)
-                    && (!directDataChild || !string.IsNullOrEmpty(childComponent.ID));
+                var useProperty = childNames.TryGetValue(childComponent, out var childName);
                 var childExpression = useProperty ? $"this.{childName}" : localName;
                 if (isData)
                 {
@@ -275,7 +273,7 @@ namespace TypeD.Code
                     var id = EscapeString(childComponent.ID);
                     if (definitionChild)
                     {
-                        Writer.AddLine($"var {childExpression} = {parentExpression}.GetDataByID<{childComponent.FullName}>(\"{id}\");");
+                        Writer.AddLine($"var {childExpression} = {parentExpression}.GetData<{childComponent.FullName}>();");
                         if (childComponent.Removed)
                         {
                             Writer.AddLine($"if ({childExpression} != null) {parentExpression}.DestroyData({childExpression});");
