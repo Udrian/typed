@@ -1,3 +1,15 @@
 {
-  "releases": []
+  "releases": [
+    {
+      "version": "1.1.0",
+      "features": [
+        "Add visual event graphs, reusable graph events, logic components, and entity data templates.",
+        "Add graph groups and repeaters, service authoring, component instance limits, and event alias ports."
+      ],
+      "fixes": [
+        "Improve component code generation, project save/load, and event graph persistence."
+      ],
+      "breakingChanges": []
+    }
+  ]
 }
