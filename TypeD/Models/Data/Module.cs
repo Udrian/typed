@@ -24,7 +24,8 @@ namespace TypeD.Models.Data
 
         // Paths
         // Modules are built from source, so the dll is located in the project's bin output instead of a hardcoded configuration and framework
-        internal string ModulePath { get { return IsLocal ? Version.Replace(";local", "") : Path.Combine(ModuleModel.ModuleCachePath, Author, Name, Version); } }
+        /// <summary>Gets the module's local source directory, either in the versioned cache or at its local override.</summary>
+        public string ModulePath { get { return IsLocal ? Version.Replace(";local", "") : Path.Combine(ModuleModel.ModuleCachePath, Author, Name, Version); } }
         internal string ModuleDLLPath { get { return FindDLL(Name); } }
         internal string ModuleDevDLLPath { get { return HaveDevModule ? FindDLL(TypeO.DevModuleName) : ""; } }
         internal string TypeOPath { get { return Path.Combine(ModulePath, "typeo.json"); } }
