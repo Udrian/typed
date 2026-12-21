@@ -336,6 +336,10 @@ namespace TypeD.Code
                     AddChildrenCode(childComponent, childExpression, true, ref childIndex, childNames);
                 }
 
+                var initializationCode = childComponent.Template?.GetInstanceInitializationCode(childExpression);
+                if (!string.IsNullOrEmpty(initializationCode))
+                    Writer.AddLine(initializationCode);
+
                 Writer.AddRightCurlyBrackets();
             }
         }

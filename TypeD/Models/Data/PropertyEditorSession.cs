@@ -20,7 +20,7 @@ namespace TypeD.Models.Data
         public bool IsOpen { get; internal set; } = true;
 
         /// <summary>Gets the current value of the property.</summary>
-        public object Value => Property.Value;
+        public object Value => Node != null ? Node.Value : Property.Value;
 
         /// <summary>Raised after the property value changed, from the editor or from anywhere else.</summary>
         public event Action Changed;

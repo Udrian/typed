@@ -17,7 +17,7 @@ namespace TypeD.Models.Data
         public ICommand EditCommand { get; }
 
         /// <summary>Gets the short text shown next to the edit button.</summary>
-        public string Summary => _template.GetSummary(Property.Value);
+        public string Summary => _template.GetSummary(Value);
 
         /// <summary>Creates a node for a panel edited property.</summary>
         public PanelPropertyNode(Component component, Property property, Action<PropertyNode, object> value_changed, PanelPropertyTemplate template) : base(component, property, value_changed)

@@ -39,6 +39,9 @@ namespace TypeD.Components
         /// <summary>Determines whether this component is allowed under the specified parent.</summary>
         public virtual bool CanAddToParent(Component parent) => true;
 
+        /// <summary>Gets optional code run after a placed instance's property overrides and children are initialized.</summary>
+        public virtual string GetInstanceInitializationCode(string instanceExpression) => null;
+
         // Constructors
         internal ComponentTemplate() { }
 
