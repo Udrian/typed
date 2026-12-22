@@ -37,6 +37,8 @@ public class FormatVersionTests
             BaseInheritedComponent = "", Interfaces = new(),
             EventGraph = new EventGraph
             {
+                Inputs = new() { new EventGraphPort { Name = "ReceivePing", EventType = "Game.Ping" } },
+                Emitters = new() { new EventGraphPort { Name = "SendPing", EventType = "Game.Ping" } },
                 Nodes = new() { new EventGraphNode { Key = "", X = 42, Y = 90, Width = 320, Height = 240, HiddenMarkerX = -25, HiddenMarkerY = 60, ConnectedEventsOnly = true, Events = new() { "Game.Ping" } },
                     new EventGraphNode { Key = "$repeater", Repeater = EventRepeaterKind.And, RepeaterOutput = "B" } },
                 Connections = new()
@@ -63,6 +65,10 @@ public class FormatVersionTests
         clone.EventGraph.Connections[0].Handler = "OtherHandler";
         clone.EventGraph.Connections[0].Signal = "OtherPing";
         clone.EventGraph.Connections[1].Input = "Show";
+        clone.EventGraph.Inputs[0].Name = "OtherInput";
+        clone.EventGraph.Emitters[0].EventType = "Game.Other";
+        Assert.Equal("ReceivePing", Assert.Single(loaded.EventGraph.Inputs).Name);
+        Assert.Equal("Game.Ping", Assert.Single(loaded.EventGraph.Emitters).EventType);
         clone.EventGraph.Groups[0].Name = "Changed";
         clone.EventGraph.Groups[0].Collapsed = false;
         clone.EventGraph.Groups[0].ContentLocked = false;
@@ -88,6 +94,9 @@ public class FormatVersionTests
         save.Components.Add(loaded);
         await save.SaveAction(project);
         var reloaded = provider.Load(project, "Game.Player");
+        Assert.Equal("ReceivePing", Assert.Single(reloaded.EventGraph.Inputs).Name);
+        Assert.Equal("SendPing", Assert.Single(reloaded.EventGraph.Emitters).Name);
+        Assert.Equal("Game.Ping", reloaded.EventGraph.Emitters[0].EventType);
         Assert.Equal(120, reloaded.EventGraph.Nodes[0].X);
         Assert.True(reloaded.EventGraph.Nodes[0].ConnectedEventsOnly);
         Assert.Equal(320, reloaded.EventGraph.Nodes[0].Width);

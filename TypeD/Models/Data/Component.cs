@@ -1,6 +1,10 @@
 using Avalonia.Controls;
 using Avalonia.Media;
 using TypeD.Components;
+using TypeD.Helpers;
+using TypeD.Models.Data.Hooks;
+using TypeD.Models.Interfaces;
+using TypeD.ViewModel;
 
 namespace TypeD.Models.Data
 {
@@ -94,6 +98,8 @@ namespace TypeD.Models.Data
                 var idProperty = Properties.FirstOrDefault(p => p.Name == "ID");
                 if (idProperty != null)
                     idProperty.Value = value;
+                else
+                    Properties.Add(new Property { Name = "ID", Type = typeof(string), Value = value, ReadOnly = true });
             }
         }
 
@@ -141,6 +147,24 @@ namespace TypeD.Models.Data
         /// Gets or sets the template used to define the structure and behavior of the component.
         /// </summary>
         public ComponentTemplate Template { get; set; }
+
+        /// <summary>Applies this component's child filter and lets registered modules extend it.</summary>
+        public void FilterChildren(FilterHelper filter)
+        {
+            ArgumentNullException.ThrowIfNull(filter);
+            Template?.ChildrenFilter(filter);
+            ViewModelBase.ResourceModel?.Get<IHookModel>()?.Shoot(new ChildrenFilterHook { Parent = this, Filter = filter });
+        }
+
+        /// <summary>Determines whether the child type is allowed by this component's extended filter.</summary>
+        public bool AllowsChildType(Component child)
+        {
+            ArgumentNullException.ThrowIfNull(child);
+            var filter = new FilterHelper { ExactMatch = true };
+            FilterChildren(filter);
+            return (!string.IsNullOrWhiteSpace(filter.Filters) || !string.IsNullOrWhiteSpace(filter.Include)) &&
+                !filter.Filter(child.RootBaseComponent.FullName);
+        }
         /// <summary>
         /// Gets the fully qualified name of the class, including its namespace.
         /// </summary>
@@ -242,7 +266,8 @@ namespace TypeD.Models.Data
 
         /// <summary>Gets whether a property can be edited on this component.</summary>
         public bool IsPropertyReadOnly(Property property) =>
-            ReadOnly || property.ReadOnly || EditorPropertyReadOnly?.Invoke(this, property) == true;
+            ReadOnly || property.ReadOnly || (IsInherited && Template?.CanOverrideInInstance == false)
+                || EditorPropertyReadOnly?.Invoke(this, property) == true;
 
         /// <summary>
         /// The file name of the icon used when no icon has been selected anywhere in the inheritance chain.
@@ -267,7 +292,8 @@ namespace TypeD.Models.Data
         /// </summary>
         public bool Removed { get; set; }
         /// <summary>
-        /// Gets or sets whether this child is exposed to components that contain the component owning it. Children are private by default.
+        /// Gets or sets whether this child is exposed to components that contain the component owning it.
+        /// Generated child properties are public when true and protected when false.
         /// </summary>
         public bool Public { get; set; }
 

@@ -13,9 +13,9 @@ namespace TypeD.Models.Providers.Interfaces
         /// <returns>The paths.</returns>
         List<string> ListAllPaths(Project project);
 
-        /// <summary>Loads the content at a path.</summary>
+        /// <summary>Loads content, initializes metadata, and loads or generates its thumbnail.</summary>
         /// <param name="path">The content file path.</param>
-        /// <returns>The content, or <c>null</c> if the type is unsupported.</returns>
+        /// <returns>The registered content type, or a plain Content for an unsupported extension.</returns>
         Task<Content> GetContentAsync(string path);
 
         /// <summary>Adds a supported content type for a file extension.</summary>

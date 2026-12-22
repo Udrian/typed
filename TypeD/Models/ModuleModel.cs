@@ -586,7 +586,7 @@ namespace TypeD.Models
             var name = Path.GetFileNameWithoutExtension(path);
             var assembly = IsEditorAssembly(name)
                 ? Assembly.LoadFrom(path)
-                : new ModuleLoadContext($"{module.Name}: {name}", Path.GetDirectoryName(path), FindModuleAssembly).LoadFile(path);
+                : new ModuleLoadContext($"{module.Name}: {name}", path, FindModuleAssembly).LoadFile(path);
             ModuleAssemblies[name] = assembly;
             return assembly;
         }

@@ -19,7 +19,21 @@ namespace TypeD.Models.Data
         /// <summary>Gets the thumbnail image of the content, if the content type provides one.</summary>
         public Bitmap Thumbnail { get; protected set; }
 
-        /// <summary>Prepares the content after its data is loaded; content types override this to build their thumbnail and metadata.</summary>
+        /// <summary>Whether generated thumbnails are cached on disk. Defaults to false.</summary>
+        public virtual bool CacheThumbnail => false;
+
+        /// <summary>Identifies the thumbnail recipe. Include settings and increment when generation changes.</summary>
+        public virtual string ThumbnailCacheKey => "1";
+
+        /// <summary>
+        /// Generates a thumbnail after initialization. Override for custom previews; UI rendering must
+        /// dispatch to the UI thread. The default preserves thumbnails assigned by Initialize.
+        /// </summary>
+        public virtual Task<Bitmap> CreateThumbnailAsync() => Task.FromResult(Thumbnail);
+
+        internal void SetThumbnail(Bitmap thumbnail) => Thumbnail = thumbnail;
+
+        /// <summary>Prepares metadata after data is loaded. Runs even when a cached thumbnail is available.</summary>
         public virtual void Initialize() { }
 
         /// <summary>

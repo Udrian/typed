@@ -11,12 +11,20 @@ namespace TypeD.Models
         private static readonly object SharedDependencyLock = new();
         private static readonly Dictionary<string, Assembly> SharedDependencies = new(StringComparer.OrdinalIgnoreCase);
         private readonly string Folder;
+        private readonly AssemblyDependencyResolver DependencyResolver;
         private readonly Func<AssemblyName, Assembly> FindModuleAssembly;
 
-        public ModuleLoadContext(string name, string folder, Func<AssemblyName, Assembly> findModuleAssembly) : base(name)
+        public ModuleLoadContext(string name, string assemblyPath, Func<AssemblyName, Assembly> findModuleAssembly) : base(name)
         {
-            Folder = folder;
+            Folder = Path.GetDirectoryName(assemblyPath);
+            DependencyResolver = new AssemblyDependencyResolver(assemblyPath);
             FindModuleAssembly = findModuleAssembly;
+        }
+
+        protected override IntPtr LoadUnmanagedDll(string unmanagedDllName)
+        {
+            var path = DependencyResolver.ResolveUnmanagedDllToPath(unmanagedDllName);
+            return path == null ? IntPtr.Zero : LoadUnmanagedDllFromPath(path);
         }
 
         public Assembly LoadFile(string path)

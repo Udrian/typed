@@ -78,6 +78,7 @@ namespace TypeD.Models
             var session = new PropertyEditorSession(node.Component, node.Property, node, template);
             session.CloseRequested = Close;
             Current = session;
+            node.PropertyChanged += OnNodeChanged;
 
             var title = new TextBlock
             {
@@ -156,6 +157,7 @@ namespace TypeD.Models
             if (session == null)
                 return;
             Current = null;
+            session.Node.PropertyChanged -= OnNodeChanged;
             DetachKeyHandler();
             session.IsOpen = false;
             _host.Content = CreatePlaceholder();
@@ -176,7 +178,12 @@ namespace TypeD.Models
             }
             session.Property = hook.Property;
             session.Node.RefreshValue();
-            session.RaiseChanged();
+        }
+
+        private void OnNodeChanged(object sender, System.ComponentModel.PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName == nameof(PropertyNode.Value) && ReferenceEquals(Current?.Node, sender))
+                Current.RaiseChanged();
         }
 
         private static bool IsSame(Component a, Component b)

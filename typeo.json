@@ -1,6 +1,6 @@
 {
   "name": "TypeD",
-  "version": "1.0.1",
+  "version": "1.2.0",
   "externals": [],
   "dependencies": [
     "Avalonia-12.1.4;nuget",

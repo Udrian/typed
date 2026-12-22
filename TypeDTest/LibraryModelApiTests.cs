@@ -16,13 +16,19 @@ using TypeD.ViewModel;
 
 namespace TypeDTest;
 
+[CollectionDefinition("TypeD global resources", DisableParallelization = true)]
+public class TypeDGlobalResourceCollection
+{
+}
+
+[Collection("TypeD global resources")]
 public class LibraryModelApiTests
 {
     [Fact]
     public void Init_RegistersPrimitiveEditorsWithoutEngineModules()
     {
         var properties = InitializeResources().Get<IPropertyModel>();
-        foreach (var type in new[] { typeof(bool), typeof(string), typeof(int), typeof(double), typeof(Enum) })
+        foreach (var type in new[] { typeof(bool), typeof(string), typeof(int), typeof(double), typeof(Enum), typeof(List<string>) })
         {
             var definition = properties.Get(type);
             Assert.NotNull(definition);

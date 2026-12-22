@@ -116,10 +116,7 @@ namespace TypeD.Models
         {
             if (parent.ReadOnly || !IsAttached(parent))
                 return false;
-            var filter = new FilterHelper();
-            parent.Template?.ChildrenFilter(filter);
-            return (filter.Filters ?? string.Empty).Contains(child.RootBaseComponent.FullName + ";", StringComparison.Ordinal)
-                && parent.Template?.CanAddChild(child) != false;
+            return parent.AllowsChildType(child) && parent.Template?.CanAddChild(child) != false;
         }
 
         public async Task CopyAsync(NodeClipboardCommandData data)
