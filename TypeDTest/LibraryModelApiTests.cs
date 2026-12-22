@@ -16,6 +16,12 @@ using TypeD.ViewModel;
 
 namespace TypeDTest;
 
+[CollectionDefinition("TypeD global resources", DisableParallelization = true)]
+public class TypeDGlobalResourceCollection
+{
+}
+
+[Collection("TypeD global resources")]
 public class LibraryModelApiTests
 {
     [Fact]
