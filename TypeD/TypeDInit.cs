@@ -54,6 +54,7 @@ namespace TypeD
             var properties = resourceModel.Get<IPropertyModel>();
             properties.Register(new BooleanPropertyDefinition());
             properties.Register(new StringPropertyDefinition());
+            properties.Register(new StringListPropertyDefinition());
             properties.Register(new Int32PropertyDefinition());
             properties.Register(new DoublePropertyDefinition());
             properties.Register(new EnumPropertyDefinition());

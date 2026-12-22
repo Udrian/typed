@@ -222,6 +222,9 @@ namespace TypeD.Models.Data
         public string Input { get; set; }
         /// <summary>Gets or sets the name of the generated partial handler method.</summary>
         public string Handler { get; set; }
+        /// <summary>Gets or sets the configured input payload properties, serialized using their property definitions.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, System.Text.Json.JsonElement> PayloadValues { get; set; }
 
         /// <summary>Initializes a connection.</summary>
         public EventConnection()
@@ -238,6 +241,7 @@ namespace TypeD.Models.Data
             Input = source.Input;
             Target = source.Target;
             Handler = source.Handler;
+            PayloadValues = source.PayloadValues?.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
         }
     }
 }
