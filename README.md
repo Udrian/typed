@@ -61,7 +61,8 @@ reloaded. Non-module dependencies with matching assembly identities are shared
 across those contexts. This keeps native binding state, such as OpenTK's OpenGL
 entry points, consistent between an embedded viewer and its engine module.
 Registered modules still resolve to their latest loaded assembly before shared
-dependency lookup.
+dependency lookup. Native dependencies are resolved from each module's
+`.deps.json`, including platform-specific assets in its `runtimes` directory.
 
 Restart the editor after changing loader behavior or native dependency bindings;
 already-loaded assembly copies cannot be merged in a running process.

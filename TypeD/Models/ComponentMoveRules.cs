@@ -1,4 +1,3 @@
-using TypeD.Helpers;
 using TypeD.Models.Data;
 
 namespace TypeD.Models
@@ -26,9 +25,7 @@ namespace TypeD.Models
                 if (ancestor.Removed)
                     return false;
             }
-            var filter = new FilterHelper();
-            newParent.Template?.ChildrenFilter(filter);
-            if (!(filter.Filters ?? string.Empty).Contains($"{node.RootBaseComponent.FullName};"))
+            if (!newParent.AllowsChildType(node))
                 return false;
             if (!ReferenceEquals(node.ParentComponent, newParent) && newParent.Template?.CanAddChild(node) == false)
                 return false;

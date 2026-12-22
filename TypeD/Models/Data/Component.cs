@@ -1,6 +1,10 @@
 using Avalonia.Controls;
 using Avalonia.Media;
 using TypeD.Components;
+using TypeD.Helpers;
+using TypeD.Models.Data.Hooks;
+using TypeD.Models.Interfaces;
+using TypeD.ViewModel;
 
 namespace TypeD.Models.Data
 {
@@ -143,6 +147,24 @@ namespace TypeD.Models.Data
         /// Gets or sets the template used to define the structure and behavior of the component.
         /// </summary>
         public ComponentTemplate Template { get; set; }
+
+        /// <summary>Applies this component's child filter and lets registered modules extend it.</summary>
+        public void FilterChildren(FilterHelper filter)
+        {
+            ArgumentNullException.ThrowIfNull(filter);
+            Template?.ChildrenFilter(filter);
+            ViewModelBase.ResourceModel?.Get<IHookModel>()?.Shoot(new ChildrenFilterHook { Parent = this, Filter = filter });
+        }
+
+        /// <summary>Determines whether the child type is allowed by this component's extended filter.</summary>
+        public bool AllowsChildType(Component child)
+        {
+            ArgumentNullException.ThrowIfNull(child);
+            var filter = new FilterHelper { ExactMatch = true };
+            FilterChildren(filter);
+            return (!string.IsNullOrWhiteSpace(filter.Filters) || !string.IsNullOrWhiteSpace(filter.Include)) &&
+                !filter.Filter(child.RootBaseComponent.FullName);
+        }
         /// <summary>
         /// Gets the fully qualified name of the class, including its namespace.
         /// </summary>
