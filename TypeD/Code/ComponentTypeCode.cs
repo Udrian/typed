@@ -63,6 +63,8 @@ namespace TypeD.Code
 
         private const string DrawStackTypeName = "TypeOEngine.Typedeaf.Core.Engine.DrawStack";
         private const string EntityDataTypeName = "TypeOEngine.Typedeaf.Core.Entities.EntityData";
+        private static TypeD.Components.ComponentTemplate InstanceTemplate(Component component) =>
+            component.Template ?? component.RootBaseComponent.Template;
 
         private string GetStackPropertyCode(Component stack, string name, Type type, object fallback)
         {
@@ -102,7 +104,8 @@ namespace TypeD.Code
                 var isDrawable = baseTypeName == "TypeOEngine.Typedeaf.Core.Entities.Drawables.Drawable";
                 var isLogic = baseTypeName == "TypeOEngine.Typedeaf.Core.Logic";
                 var isData = baseTypeName == EntityDataTypeName;
-                if (!isEntity && !isDrawable && !isLogic && !isData)
+                var isCustom = InstanceTemplate(child)?.SupportsInstanceCreation == true;
+                if (!isEntity && !isDrawable && !isLogic && !isData && !isCustom)
                     continue;
 
                 if (!definitionChild && !child.Removed)
@@ -114,7 +117,7 @@ namespace TypeD.Code
                     names[child] = candidate;
                 }
 
-                if (isEntity)
+                if (isEntity || isLogic)
                     CollectChildren(child, true, names, used);
             }
         }
@@ -145,6 +148,14 @@ namespace TypeD.Code
         {
             var properties = ChildProperties();
             properties.AddRange(CustomPropertyCodes());
+            var injections = Component.Children.Where(child => !child.Removed)
+                .Select(child => InstanceTemplate(child)?.ParentInjectionType)
+                .Where(type => !string.IsNullOrEmpty(type)).Distinct(StringComparer.Ordinal).ToList();
+            for (var i = 0; i < injections.Count; i++)
+                properties.Add(new Codalyzer.Property($"private global::{injections[i]} __typeDInjection{i}")
+                {
+                    Attributes = new List<string> { "[global::TypeOEngine.Typedeaf.Core.Attributes.TypeOInject]" }
+                });
             return properties;
         }
 
@@ -253,10 +264,12 @@ namespace TypeD.Code
                 var isEntity = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Entity";
                 var isDrawable = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Entities.Drawables.Drawable";
                 var isLogic = childComponent.RootBaseComponent.FullName == "TypeOEngine.Typedeaf.Core.Logic";
-                if (isLogic && childComponent.Removed && !definitionChild)
+                var template = InstanceTemplate(childComponent);
+                var isCustom = template?.SupportsInstanceCreation == true;
+                if ((isLogic || isCustom) && childComponent.Removed && !definitionChild)
                     continue;
                 var isData = childComponent.RootBaseComponent.FullName == EntityDataTypeName;
-                if (!isEntity && !isDrawable && !isLogic && !isData)
+                if (!isEntity && !isDrawable && !isLogic && !isData && !isCustom)
                 {
                     continue;
                 }
@@ -306,12 +319,19 @@ namespace TypeD.Code
                 if (definitionChild)
                 {
                     var accessor = isEntity ? "GetEntityByID" : isLogic ? "GetLogicByID" : "GetDrawableByID";
-                    Writer.AddLine($"var {childExpression} = {collection}.{accessor}<{childComponent.FullName}>(({parentExpression} as TypeOEngine.Typedeaf.Core.Engine.Interfaces.IHasParent).FullParentPath + {parentExpression}.ID + \"/{childComponent.ID}\");");
+                    var path = $"(({parentExpression} as TypeOEngine.Typedeaf.Core.Engine.Interfaces.IHasParent)?.FullParentPath ?? \"\") + {parentExpression}.ID + \"/{EscapeString(childComponent.ID)}\"";
+                    var lookup = isCustom
+                        ? template.GetInstanceLookupCode(childComponent, parentExpression, path)
+                            ?? throw new InvalidOperationException($"Component '{childComponent.FullName}' has no inherited-instance lookup code.")
+                        : $"{collection}.{accessor}<{childComponent.FullName}>({path})";
+                    Writer.AddLine($"var {childExpression} = {lookup};");
                     if (childComponent.Removed)
                     {
-                        Writer.AddLine(isEntity
-                            ? $"{childExpression}?.Remove();"
-                            : $"if ({childExpression} != null) {collection}.Destroy({childExpression});");
+                        var remove = isEntity ? $"{childExpression}?.Remove();"
+                            : isCustom ? template.GetInstanceRemovalCode(childComponent, parentExpression, childExpression)
+                                ?? throw new InvalidOperationException($"Component '{childComponent.FullName}' has no instance removal code.")
+                            : $"if ({childExpression} != null) {collection}.Destroy({childExpression});";
+                        Writer.AddLine(remove);
                         Writer.AddRightCurlyBrackets();
                         continue;
                     }
@@ -320,7 +340,11 @@ namespace TypeD.Code
                 {
                     var stackArgument = drawStackVariable != null && isEntity ? $", drawStack: {drawStackVariable}" : "";
                     var idArgument = isLogic ? $"id: \"{childComponent.ID}\"" : $"\"{childComponent.ID}\"";
-                    Writer.AddLine($"{(useProperty ? "" : "var ")}{childExpression} = {collection}.Create<{childComponent.FullName}>({idArgument}{stackArgument});");
+                    var creation = isCustom
+                        ? template.GetInstanceCreationCode(childComponent, parentExpression, $"\"{EscapeString(childComponent.ID)}\"")
+                            ?? throw new InvalidOperationException($"Component '{childComponent.FullName}' has no instance creation code.")
+                        : $"{collection}.Create<{childComponent.FullName}>({idArgument}{stackArgument})";
+                    Writer.AddLine($"{(useProperty ? "" : "var ")}{childExpression} = {creation};");
                 }
 
                 foreach (var property in childComponent.Properties)
@@ -331,10 +355,14 @@ namespace TypeD.Code
                     }
                 }
 
-                if (isEntity)
+                if (isEntity || isLogic)
                 {
                     AddChildrenCode(childComponent, childExpression, true, ref childIndex, childNames);
                 }
+
+                var initializationCode = childComponent.Template?.GetInstanceInitializationCode(childExpression);
+                if (!string.IsNullOrEmpty(initializationCode))
+                    Writer.AddLine(initializationCode);
 
                 Writer.AddRightCurlyBrackets();
             }

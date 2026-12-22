@@ -153,11 +153,35 @@ namespace TypeD.Models.Providers
                 component = TranslateComponentDTO(project, dto);
             }
 
+            var repairedIds = AssignMissingChildIds(component);
+
             //TODO: Look over this onces more
             component.Template.Init();
             ProjectModel.InitCode(project, component.Template.Code);
 
+            if (repairedIds > 0)
+            {
+                Save(project, component);
+                ProjectModel.SaveCode(component.Template.Code);
+                ResourceModel.Get<ILogModel>().Log(
+                    $"Repaired {repairedIds} missing child identifier(s) in '{component.FullName}'. Save the project to persist the repaired identifiers.");
+            }
             return component;
+        }
+
+        private static int AssignMissingChildIds(Component component)
+        {
+            var repaired = 0;
+            foreach (var child in component.Children)
+            {
+                if (string.IsNullOrWhiteSpace(child.ID))
+                {
+                    child.ID = Guid.NewGuid().ToString();
+                    repaired++;
+                }
+                repaired += AssignMissingChildIds(child);
+            }
+            return repaired;
         }
 
         private Component TranslateComponentDTO(Project project, ComponentDTO dto)

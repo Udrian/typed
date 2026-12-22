@@ -1,6 +1,8 @@
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
+using System.Text.Json;
 using TypeD;
 
 namespace TypeDTest;
@@ -11,8 +13,8 @@ public class ModuleLoadContextTests
     public void Dependencies_ShareAssemblyAndBindingStateAcrossModuleContexts()
     {
         using var dependency = new DependencyFixture();
-        var first = CreateContext("first", dependency.Folder);
-        var second = CreateContext("second", dependency.Folder);
+        var first = CreateContext("first", dependency.Path);
+        var second = CreateContext("second", dependency.Path);
 
         var firstAssembly = first.LoadFromAssemblyName(dependency.Name);
         firstAssembly.GetType("BindingState").GetField("Initialized").SetValue(null, true);
@@ -26,8 +28,8 @@ public class ModuleLoadContextTests
     public void Dependencies_ShareOneInstanceAcrossRequestedVersions()
     {
         using var dependency = new DependencyFixture();
-        var first = CreateContext("first", dependency.Folder);
-        var second = CreateContext("second", dependency.Folder);
+        var first = CreateContext("first", dependency.Path);
+        var second = CreateContext("second", dependency.Path);
 
         // Different assemblies are often compiled against different versions of the same dependency
         // (e.g. OpenTKAvalonia against OpenTK 4.8.2 and a module against OpenTK 4.9.4); both must
@@ -42,8 +44,8 @@ public class ModuleLoadContextTests
     public void ModuleAssemblies_StillLoadSeparateInstancesForReloads()
     {
         using var dependency = new DependencyFixture();
-        var first = CreateContext("first-module", dependency.Folder);
-        var second = CreateContext("reloaded-module", dependency.Folder);
+        var first = CreateContext("first-module", dependency.Path);
+        var second = CreateContext("reloaded-module", dependency.Path);
 
         var firstAssembly = LoadFile(first, dependency.Path);
         var secondAssembly = LoadFile(second, dependency.Path);
@@ -57,19 +59,64 @@ public class ModuleLoadContextTests
     public void RegisteredModule_TakesPriorityOverSharedDependency()
     {
         using var dependency = new DependencyFixture();
-        var original = CreateContext("original", dependency.Folder).LoadFromAssemblyName(dependency.Name);
-        var latest = LoadFile(CreateContext("latest-module", dependency.Folder), dependency.Path);
-        var consumer = CreateContext("consumer", dependency.Folder, name => name.Name == dependency.Name.Name ? latest : null);
+        var original = CreateContext("original", dependency.Path).LoadFromAssemblyName(dependency.Name);
+        var latest = LoadFile(CreateContext("latest-module", dependency.Path), dependency.Path);
+        var consumer = CreateContext("consumer", dependency.Path, name => name.Name == dependency.Name.Name ? latest : null);
 
         Assert.NotSame(original, latest);
         Assert.Same(latest, consumer.LoadFromAssemblyName(dependency.Name));
     }
 
-    private static AssemblyLoadContext CreateContext(string name, string folder, Func<AssemblyName, Assembly> resolveModule = null)
+    [Fact]
+    public void NativeDependencies_LoadFromModuleRuntimeAssets()
+    {
+        using var dependency = new DependencyFixture();
+        var rid = RuntimeInformation.RuntimeIdentifier;
+        var nativeName = OperatingSystem.IsWindows() ? "libSkiaSharp.dll"
+            : OperatingSystem.IsMacOS() ? "libSkiaSharp.dylib" : "libSkiaSharp.so";
+        var nativeSource = System.IO.Path.Combine(AppContext.BaseDirectory, "runtimes", rid, "native", nativeName);
+        Assert.True(File.Exists(nativeSource), $"Missing test native library: {nativeSource}");
+        var uniqueName = $"TypeDNativeFixture-{Guid.NewGuid():N}{System.IO.Path.GetExtension(nativeName)}";
+        var nativeRelativePath = $"runtimes/{rid}/native/{uniqueName}";
+        var nativeDirectory = System.IO.Path.Combine(dependency.Folder, "runtimes", rid, "native");
+        Directory.CreateDirectory(nativeDirectory);
+        File.Copy(nativeSource, System.IO.Path.Combine(nativeDirectory, uniqueName));
+        var target = ".NETCoreApp,Version=v10.0";
+        var manifest = new
+        {
+            runtimeTarget = new { name = target, signature = "" },
+            targets = new Dictionary<string, object>
+            {
+                [target] = new Dictionary<string, object>
+                {
+                    ["NativeFixture/1.0.0"] = new
+                    {
+                        runtimeTargets = new Dictionary<string, object>
+                        {
+                            [nativeRelativePath] = new { rid, assetType = "native" }
+                        }
+                    }
+                }
+            },
+            libraries = new Dictionary<string, object>
+            {
+                ["NativeFixture/1.0.0"] = new { type = "package", serviceable = false, sha512 = "" }
+            }
+        };
+        File.WriteAllText(System.IO.Path.ChangeExtension(dependency.Path, ".deps.json"), JsonSerializer.Serialize(manifest));
+        var context = CreateContext("native-module", dependency.Path);
+        var assembly = LoadFile(context, dependency.Path);
+
+        var handle = NativeLibrary.Load(uniqueName, assembly, null);
+        try { Assert.NotEqual(IntPtr.Zero, handle); }
+        finally { NativeLibrary.Free(handle); }
+    }
+
+    private static AssemblyLoadContext CreateContext(string name, string assemblyPath, Func<AssemblyName, Assembly> resolveModule = null)
     {
         var type = typeof(TypeDInit).Assembly.GetType("TypeD.Models.ModuleLoadContext", throwOnError: true);
         return (AssemblyLoadContext)Activator.CreateInstance(type,
-            new object[] { name, folder, resolveModule ?? (Func<AssemblyName, Assembly>)(_ => null) });
+            new object[] { name, assemblyPath, resolveModule ?? (Func<AssemblyName, Assembly>)(_ => null) });
     }
 
     private static Assembly LoadFile(AssemblyLoadContext context, string path) =>

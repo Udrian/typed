@@ -10,6 +10,8 @@ namespace TypeD.ViewModel
     public class PropertyNode : ViewModelBase
     {
         private string _validationError;
+        private bool _hasPreviewValue;
+        private object _previewValue;
 
         /// <summary>Gets the component the property belongs to.</summary>
         public Component Component { get; private set; }
@@ -23,11 +25,11 @@ namespace TypeD.ViewModel
         {
             get
             {
-                return Property.Value;
+                return _hasPreviewValue ? _previewValue : Property.Value;
             }
             set
             {
-                if (!Equals(Property.Value, value))
+                if (!Equals(_hasPreviewValue ? _previewValue : Property.Value, value))
                 {
                     ValueChanged(this, value);
                 }
@@ -49,7 +51,7 @@ namespace TypeD.ViewModel
             var query = filter.Trim();
             return Name?.Contains(query, StringComparison.OrdinalIgnoreCase) == true
                 || Group.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || Property.Value?.ToString()?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
+                || Value?.ToString()?.Contains(query, StringComparison.OrdinalIgnoreCase) == true;
         }
         /// <summary>Gets the description, declaring class, and any validation error shown on the property name.</summary>
         public string NameToolTip
@@ -102,6 +104,23 @@ namespace TypeD.ViewModel
         public virtual void RefreshValue()
         {
             OnPropertyChanged(nameof(Value));
+        }
+
+        /// <summary>Displays a transient value without changing the saved property.</summary>
+        public void SetPreviewValue(object value)
+        {
+            _hasPreviewValue = true;
+            _previewValue = value;
+            RefreshValue();
+        }
+
+        /// <summary>Restores the saved property value in the editor.</summary>
+        public void ClearPreviewValue()
+        {
+            if (!_hasPreviewValue) return;
+            _hasPreviewValue = false;
+            _previewValue = null;
+            RefreshValue();
         }
     }
 }

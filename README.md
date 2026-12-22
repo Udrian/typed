@@ -1,5 +1,22 @@
 # typed
 
+## Content thumbnails
+
+Content types override `Content.CreateThumbnailAsync()` to return a preview bitmap.
+`Initialize()` still runs on every load for metadata, before the thumbnail is loaded.
+Existing types that assign `Thumbnail` in `Initialize()` continue to work.
+Generation runs on a worker thread; dispatch UI-dependent rendering to
+`Dispatcher.UIThread`.
+
+Override `CacheThumbnail` to opt into the disk cache under
+`%LOCALAPPDATA%\TypeO\Thumbnails`. Entries include the source file's bytes and
+path, content type, module build identity, and `ThumbnailCacheKey`, so edits and
+module rebuilds cannot reuse stale previews. Include generation settings in
+`ThumbnailCacheKey` and change it when the recipe changes. Cache entries are
+disposable PNGs; the directory can be deleted while the editor is closed.
+Unreadable entries are regenerated and cache I/O failures are logged without
+discarding a successfully generated preview.
+
 ## Generic Editor Contracts
 
 TypeD provides component selection, clipboard, camera and history services,
@@ -10,9 +27,14 @@ Component templates can override `MaxInstancesPerParent` to limit active
 children of the same component type per parent, including inherited children.
 The default `-1` is unlimited; `0` disallows adding that type. Parent templates
 overriding `CanAddChild` must call its base implementation.
-Primitive bool/string/int/double/enum property definitions are registered by
+Primitive bool/string/int/double/enum and string-list property definitions are registered by
 TypeD initialization. Numeric text controls live in `TypeD.View.PropertyTemplates`
 and can be reused by both generic and module-specific templates.
+String lists use an inline editor with one item per line; empty lines are omitted.
+When `Property.DynamicOptions` is provided, the string-list editor instead offers
+searchable choices and removable selected entries, without duplicate selections.
+`Property.DynamicOptionLabel` can supply display names while the list stores
+stable identifiers; filtering, suggestions, and selected entries use those labels.
 
 Engine-specific creation dialogs are supplied through
 `CreateComponentDialogHook` and `AddCustomPropertyDialogHook`. The editor knows
@@ -21,10 +43,16 @@ semantics.
 
 Component definitions also carry an optional, engine-agnostic `EventGraph`: node
 ID paths, signal property names, named target inputs, event payload type names, connections, retained
-handler signatures, node positions and sizes, and per-node port visibility.
+handler signatures, node positions and sizes, per-node port visibility, and
+per-connection input payload properties as JSON values.
 TypeD saves, loads, and deep-copies this data; editor modules interpret
 it and provide the UI and runtime code generation. Empty graphs are omitted from
 component JSON.
+
+Child instance IDs remain assignable before a component has been compiled or its
+properties extracted. Loading older definitions repairs missing child IDs,
+logs the repair, and queues the component and generated code for the next save.
+Existing nonempty IDs and descendant IDs are preserved.
 
 ## Module Dependency Loading
 
@@ -33,7 +61,8 @@ reloaded. Non-module dependencies with matching assembly identities are shared
 across those contexts. This keeps native binding state, such as OpenTK's OpenGL
 entry points, consistent between an embedded viewer and its engine module.
 Registered modules still resolve to their latest loaded assembly before shared
-dependency lookup.
+dependency lookup. Native dependencies are resolved from each module's
+`.deps.json`, including platform-specific assets in its `runtimes` directory.
 
 Restart the editor after changing loader behavior or native dependency bindings;
 already-loaded assembly copies cannot be merged in a running process.

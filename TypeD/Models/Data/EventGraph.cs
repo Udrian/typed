@@ -46,7 +46,7 @@ namespace TypeD.Models.Data
                 Name = handler.Name, EventType = handler.EventType, TargetType = handler.TargetType
             }).ToList() ?? new();
             Inputs = source?.Inputs.Select(port => new EventGraphPort { Name = port.Name, EventType = port.EventType }).ToList() ?? new();
-            Emitters = source?.Emitters.Select(port => new EventGraphPort { Name = port.Name, EventType = port.EventType }).ToList() ?? new();
+            Emitters = source?.Emitters.Select(port => new EventGraphPort { Name = port.Name, EventType = port.EventType, TimelineOwned = port.TimelineOwned }).ToList() ?? new();
             Groups = source?.Groups.Select(group => new EventGraphGroup(group)).ToList() ?? new();
         }
 
@@ -64,6 +64,9 @@ namespace TypeD.Models.Data
         public string Name { get; set; }
         /// <summary>Gets or sets the event payload type's full name.</summary>
         public string EventType { get; set; }
+        /// <summary>Gets or sets whether this emitter is managed by animation timeline markers.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        public bool TimelineOwned { get; set; }
     }
 
     /// <summary>A named, colored group of graph nodes and child groups with its canvas bounds.</summary>
@@ -222,6 +225,9 @@ namespace TypeD.Models.Data
         public string Input { get; set; }
         /// <summary>Gets or sets the name of the generated partial handler method.</summary>
         public string Handler { get; set; }
+        /// <summary>Gets or sets the configured input payload properties, serialized using their property definitions.</summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        public Dictionary<string, System.Text.Json.JsonElement> PayloadValues { get; set; }
 
         /// <summary>Initializes a connection.</summary>
         public EventConnection()
@@ -238,6 +244,7 @@ namespace TypeD.Models.Data
             Input = source.Input;
             Target = source.Target;
             Handler = source.Handler;
+            PayloadValues = source.PayloadValues?.ToDictionary(pair => pair.Key, pair => pair.Value.Clone(), StringComparer.Ordinal);
         }
     }
 }
