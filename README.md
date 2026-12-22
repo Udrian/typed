@@ -49,6 +49,11 @@ TypeD saves, loads, and deep-copies this data; editor modules interpret
 it and provide the UI and runtime code generation. Empty graphs are omitted from
 component JSON.
 
+Child instance IDs remain assignable before a component has been compiled or its
+properties extracted. Loading older definitions repairs missing child IDs,
+logs the repair, and queues the component and generated code for the next save.
+Existing nonempty IDs and descendant IDs are preserved.
+
 ## Module Dependency Loading
 
 Module assemblies are loaded into separate contexts so they can be rebuilt and

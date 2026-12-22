@@ -94,6 +94,8 @@ namespace TypeD.Models.Data
                 var idProperty = Properties.FirstOrDefault(p => p.Name == "ID");
                 if (idProperty != null)
                     idProperty.Value = value;
+                else
+                    Properties.Add(new Property { Name = "ID", Type = typeof(string), Value = value, ReadOnly = true });
             }
         }
 

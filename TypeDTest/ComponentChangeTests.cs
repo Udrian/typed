@@ -9,6 +9,21 @@ namespace TypeDTest;
 public class ComponentChangeTests
 {
     [Fact]
+    public void AssigningIdBeforePropertyExtractionCreatesPersistentIdentifierMetadata()
+    {
+        var component = new Component();
+        component.ID = "instance-id";
+        var property = Assert.Single(component.Properties);
+        Assert.Equal("instance-id", component.ID);
+        Assert.Equal("ID", property.Name);
+        Assert.Equal(typeof(string), property.Type);
+        Assert.True(property.ReadOnly);
+        component.ID = "updated-id";
+        Assert.Same(property, Assert.Single(component.Properties));
+        Assert.Equal("updated-id", component.ID);
+    }
+
+    [Fact]
     public void HasChanges_ReturnsFalseForUnmodifiedDefinitionChild()
     {
         var parent = new Component();
