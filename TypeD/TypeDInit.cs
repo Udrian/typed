@@ -49,7 +49,9 @@ namespace TypeD
                 new ModuleProvider(),
                 new ProjectProvider(),
                 new ComponentProvider(),
-                new ContentProvider()
+                new ContentProvider(
+                    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TypeO", "Thumbnails"),
+                    message => resourceModel.Get<ILogModel>().Log(message))
             });
             var properties = resourceModel.Get<IPropertyModel>();
             properties.Register(new BooleanPropertyDefinition());

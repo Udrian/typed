@@ -10,12 +10,14 @@ namespace TypeD.Models.Providers
         private Dictionary<string, ContentTypeAssociation> Associations { get; } = new();
         private Dictionary<string, string> Icons { get; } = new(StringComparer.OrdinalIgnoreCase);
         private readonly object SyncRoot = new();
+        private readonly ContentThumbnailCache ThumbnailCache;
 
         public event Action ContentTypesChanged;
 
-        public ContentProvider()
+        public ContentProvider(string thumbnailCachePath, Action<string> log)
         {
             SupportedContentTypes = new Dictionary<string, Type>();
+            ThumbnailCache = new ContentThumbnailCache(thumbnailCachePath, log);
         }
 
         public List<string> ListAllPaths(Project project)
@@ -38,7 +40,7 @@ namespace TypeD.Models.Providers
             lock (SyncRoot)
                 SupportedContentTypes.TryGetValue(extension, out contentType);
 
-            return await Task<Content>.Run(() =>
+            return await Task.Run(async () =>
             {
                 var fileBytes = File.ReadAllBytes(path);
                 var fileName = Path.GetFileNameWithoutExtension(path);
@@ -49,6 +51,7 @@ namespace TypeD.Models.Providers
                     content.Name = fileName;
                     content.Data = fileBytes;
                     content.Initialize();
+                    content.SetThumbnail(await ThumbnailCache.GetAsync(content));
                     return content;
                 }
 

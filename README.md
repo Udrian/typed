@@ -1,5 +1,22 @@
 # typed
 
+## Content thumbnails
+
+Content types override `Content.CreateThumbnailAsync()` to return a preview bitmap.
+`Initialize()` still runs on every load for metadata, before the thumbnail is loaded.
+Existing types that assign `Thumbnail` in `Initialize()` continue to work.
+Generation runs on a worker thread; dispatch UI-dependent rendering to
+`Dispatcher.UIThread`.
+
+Override `CacheThumbnail` to opt into the disk cache under
+`%LOCALAPPDATA%\TypeO\Thumbnails`. Entries include the source file's bytes and
+path, content type, module build identity, and `ThumbnailCacheKey`, so edits and
+module rebuilds cannot reuse stale previews. Include generation settings in
+`ThumbnailCacheKey` and change it when the recipe changes. Cache entries are
+disposable PNGs; the directory can be deleted while the editor is closed.
+Unreadable entries are regenerated and cache I/O failures are logged without
+discarding a successfully generated preview.
+
 ## Generic Editor Contracts
 
 TypeD provides component selection, clipboard, camera and history services,
