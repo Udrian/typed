@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Data;
+using Avalonia.Data.Converters;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -67,11 +68,15 @@ public sealed class StringListPropertyDefinition : PropertyDefinition<List<strin
 
     private static Control CreatePicker(StringListPropertyNode node)
     {
+        // Avalonia passes null while recycling suggestion containers.
+        string Label(string value) => value == null ? "" : node.Property.DynamicOptionLabel?.Invoke(node.Component, value) ?? value;
         var picker = new AutoCompleteBox
         {
             Name = "StringListPicker", Watermark = "Select an item...",
             MinimumPrefixLength = 0, FilterMode = AutoCompleteFilterMode.ContainsOrdinal, IsTextCompletionEnabled = true,
-            HorizontalAlignment = HorizontalAlignment.Stretch
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ValueMemberBinding = new Binding(".") { Converter = new FuncValueConverter<string, string>(Label) },
+            ItemTemplate = new FuncDataTemplate<string>((value, _) => new TextBlock { Text = Label(value) })
         };
         var choices = new Button
         {
@@ -93,8 +98,8 @@ public sealed class StringListPropertyDefinition : PropertyDefinition<List<strin
         List<string> Options() => node.Property.DynamicOptions(node.Component)
             .Where(item => !string.IsNullOrWhiteSpace(item)).Distinct(StringComparer.Ordinal)
             .Except(Values(), StringComparer.Ordinal).ToList();
-        string Candidate() => Options().FirstOrDefault(item => item == picker.Text)
-            ?? Options().FirstOrDefault(item => string.Equals(item, picker.Text, StringComparison.OrdinalIgnoreCase));
+        string Candidate() => Options().FirstOrDefault(item => Label(item) == picker.Text)
+            ?? Options().FirstOrDefault(item => string.Equals(Label(item), picker.Text, StringComparison.OrdinalIgnoreCase));
         void UpdateAdd() => add.IsEnabled = !node.ReadOnly && Candidate() != null;
         void Refresh()
         {
@@ -107,7 +112,7 @@ public sealed class StringListPropertyDefinition : PropertyDefinition<List<strin
                     Name = "RemoveStringListItem", Tag = value, Content = "X", Padding = new Thickness(6, 0),
                     IsEnabled = !node.ReadOnly
                 };
-                ToolTip.SetTip(remove, "Remove " + value);
+                ToolTip.SetTip(remove, "Remove " + Label(value));
                 remove.Click += (_, _) =>
                 {
                     var values = Values().ToList();
@@ -117,7 +122,7 @@ public sealed class StringListPropertyDefinition : PropertyDefinition<List<strin
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 4 };
                 row.Children.Add(new TextBlock
                 {
-                    Text = value, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
+                    Text = Label(value), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
                 });
                 Grid.SetColumn(remove, 1);
                 row.Children.Add(remove);

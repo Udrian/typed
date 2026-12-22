@@ -16,6 +16,8 @@ and can be reused by both generic and module-specific templates.
 String lists use an inline editor with one item per line; empty lines are omitted.
 When `Property.DynamicOptions` is provided, the string-list editor instead offers
 searchable choices and removable selected entries, without duplicate selections.
+`Property.DynamicOptionLabel` can supply display names while the list stores
+stable identifiers; filtering, suggestions, and selected entries use those labels.
 
 Engine-specific creation dialogs are supplied through
 `CreateComponentDialogHook` and `AddCustomPropertyDialogHook`. The editor knows

@@ -24,6 +24,7 @@ namespace TypeD.Models.Data
             FromComponent = property.FromComponent;
             ReadOnly = property.ReadOnly;
             DynamicOptions = property.DynamicOptions;
+            DynamicOptionLabel = property.DynamicOptionLabel;
             GenerateCode = property.GenerateCode;
             Hidden = property.Hidden;
         }
@@ -50,6 +51,10 @@ namespace TypeD.Models.Data
         /// <summary>Gets or sets a function computing the selectable options from the owning component; null for a static property.</summary>
         [JsonIgnore]
         public Func<Component, IEnumerable<string>> DynamicOptions { get; set; }
+        /// <summary>Gets or sets display labels for string-list choices whose stored values are stable identifiers.</summary>
+        /// <remarks>Called only for non-null items, not for empty or recycled UI containers.</remarks>
+        [JsonIgnore]
+        public Func<Component, string, string> DynamicOptionLabel { get; set; }
         /// <summary>Gets or sets whether the generated code assigns this property; false for editor-only properties.</summary>
         [JsonIgnore]
         public bool GenerateCode { get; set; } = true;
