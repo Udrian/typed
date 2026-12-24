@@ -104,6 +104,47 @@ namespace TypeD.Models
             return Resolve(projectPath, null, onOutput);
         }
 
+        public async Task<List<ModuleDependency>> ResolveGraph(string projectPath, Action<string> onOutput = null)
+        {
+            var path = Path.Combine(Path.GetTempPath(), $"typeo-graph-{Guid.NewGuid():N}.json");
+            try
+            {
+                var result = await Run(onOutput, "dependency", "-p", projectPath, "--graphOutput", path);
+                if (!result.Success) return null;
+                var graph = JsonSerializer.Deserialize<GraphSelection>(await File.ReadAllTextAsync(path), JsonOptions)
+                    ?? throw new InvalidDataException("TypeR returned an empty module graph.");
+                return graph.Modules.Select(module =>
+                {
+                    var local = module.Version.EndsWith(";local", StringComparison.Ordinal);
+                    return new ModuleDependency
+                    {
+                        Author = module.Author,
+                        Name = module.Name,
+                        Version = local ? module.Version[..^6] : module.Version,
+                        LocalPath = local ? module.Version[..^6] : "",
+                        Tags = module.Runtime ? new List<string>() : new List<string> { "test" }
+                    };
+                }).ToList();
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        private class GraphSelection
+        {
+            public List<GraphModule> Modules { get; set; }
+        }
+
+        private class GraphModule
+        {
+            public string Author { get; set; }
+            public string Name { get; set; }
+            public string Version { get; set; }
+            public bool Runtime { get; set; }
+        }
+
         public async Task<bool> Resolve(string projectPath, string resolvedModulesPath, Action<string> onOutput)
         {
             var args = new List<string> { "dependency", "-p", projectPath };
@@ -171,7 +212,17 @@ namespace TypeD.Models
             {
                 using var process = Process.Start(startInfo);
                 process.StandardInput.Close();
-                var output = process.StandardOutput.ReadToEndAsync();
+                var outputLines = new List<string>();
+                var output = Task.Run(async () =>
+                {
+                    string line;
+                    while ((line = await process.StandardOutput.ReadLineAsync()) != null)
+                    {
+                        outputLines.Add(line);
+                        if (line.Length == 0) continue;
+                        try { onOutput?.Invoke(line); } catch { }
+                    }
+                });
                 var errorLines = new List<string>();
                 var error = Task.Run(async () =>
                 {
@@ -185,14 +236,14 @@ namespace TypeD.Models
                     }
                 });
                 await process.WaitForExitAsync();
-                await error;
+                await Task.WhenAll(output, error);
 
                 LogModel?.Log($"typer {string.Join(" ", args)}");
                 foreach (var line in errorLines)
                 {
                     LogModel?.Log(line);
                 }
-                return new TyperResult(process.ExitCode == 0, await output);
+                return new TyperResult(process.ExitCode == 0, string.Join(Environment.NewLine, outputLines));
             }
             catch (Exception e)
             {

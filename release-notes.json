@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "2.0.0",
+      "features": [
+        "Resolve the selected module graph before building and build compatible cached modules together.",
+        "Use the highest required TypeD version and retain auxiliary dependencies in the resolution cache."
+      ],
+      "fixes": [
+        "Avoid repeated dependency resolution during prepared module builds."
+      ],
+      "breakingChanges": [
+        "ITyperModel implementations must implement ResolveGraph."
+      ]
+    },
+    {
       "version": "1.2.0",
       "features": [
         "Add extensible content previews, cached thumbnails, and reusable string-list property editors.",

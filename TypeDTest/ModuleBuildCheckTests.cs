@@ -10,6 +10,48 @@ namespace TypeDTest;
 public class ModuleBuildCheckTests
 {
     [Fact]
+    public async Task CombinedBuildCompilesModuleProjectsWithoutBuildingTests()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TypeD-combined-build-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var resources = InitializeResources();
+        var model = resources.Get<IModuleModel>();
+        var modules = new List<Module>();
+        try
+        {
+            foreach (var name in new[] { "First", "Second" })
+            {
+                var path = Path.Combine(directory, name);
+                Directory.CreateDirectory(Path.Combine(path, name));
+                File.WriteAllText(Path.Combine(path, "typeo.json"),
+                    $$"""{"name":"{{name}}","version":"1.0","project":[{"Name":"{{name}}"}]}""");
+                File.WriteAllText(Path.Combine(path, name, $"{name}.csproj"),
+                    """<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>""");
+                modules.Add(new Module { Name = name, Version = $"{path};local" });
+            }
+            var testDirectory = Path.Combine(directory, "First", "FirstTest");
+            Directory.CreateDirectory(testDirectory);
+            File.WriteAllText(Path.Combine(testDirectory, "FirstTest.csproj"),
+                """<Project Sdk="Microsoft.NET.Sdk"><Target Name="Fail" BeforeTargets="Build"><Error Text="Tests must not be built"/></Target></Project>""");
+            File.WriteAllText(Path.Combine(directory, "First", "typeo.json"),
+                """{"name":"First","version":"1.0","project":[{"Name":"First"},{"Name":"FirstTest","type":"test"}]}""");
+            File.WriteAllText(Path.Combine(directory, "First", "First.slnx"),
+                """<Solution><Project Path="First/First.csproj"/><Project Path="FirstTest/FirstTest.csproj"/></Solution>""");
+
+            var method = model.GetType().GetMethod("BuildTogether", BindingFlags.Instance | BindingFlags.NonPublic);
+            var result = (Task<bool>)method.Invoke(model, new object[] { modules });
+
+            Assert.True(await result);
+            Assert.All(modules, module => Assert.True(File.Exists(Path.Combine(module.ModulePath, module.Name, "bin", "Debug", "net10.0", $"{module.Name}.dll"))));
+            Assert.False(Directory.Exists(Path.Combine(testDirectory, "bin")));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task BuildReportsMissingModuleOutputWhenSolutionOnlyBuildsOtherProjects()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"TypeD-missing-output-{Guid.NewGuid():N}");
@@ -71,12 +113,11 @@ public class ModuleBuildCheckTests
         var typer = DispatchProxy.Create<ITyperModel, TestModelProxy>();
         ((TestModelProxy)typer).Handler = (method, args) => method.Name switch
         {
-            nameof(ITyperModel.Resolve) => Task.FromResult(dependenciesResolved),
-            nameof(ITyperModel.ListDependencies) => Task.FromResult<IEnumerable<ModuleDependency>>(new[]
+            nameof(ITyperModel.ResolveGraph) => Task.FromResult(dependenciesResolved ? new List<ModuleDependency>
             {
                 new ModuleDependency { Name = "Mod", Author = "Test", LocalPath = moduleDirectory },
                 new ModuleDependency { Name = "Later", Author = "Test", LocalPath = Path.Combine(directory, "Later") }
-            }),
+            } : null),
             _ => throw new NotSupportedException(method.Name)
         };
         var resources = InitializeResources(typer);
@@ -129,7 +170,7 @@ public class ModuleBuildCheckTests
     }
 
     [Fact]
-    public async Task ResolveReplacesStaleSelectionBeforePreparingModules()
+    public async Task ResolveReplacesStaleSelectionWithPreparedGraph()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"TypeD-stale-selection-{Guid.NewGuid():N}");
         var moduleDirectory = Path.Combine(directory, "Module");
@@ -143,27 +184,23 @@ public class ModuleBuildCheckTests
         var typer = DispatchProxy.Create<ITyperModel, TestModelProxy>();
         ((TestModelProxy)typer).Handler = (method, args) =>
         {
-            if (method.Name == nameof(ITyperModel.ListDependencies))
-                return Task.FromResult<IEnumerable<ModuleDependency>>(new[]
-                {
-                    new ModuleDependency { Name = "Mod", Author = "Test", LocalPath = moduleDirectory }
-                });
-            Assert.Equal(nameof(ITyperModel.Resolve), method.Name);
-            if (args.Length == 3)
+            Assert.Equal(nameof(ITyperModel.ResolveGraph), method.Name);
+            prepared = true;
+            return Task.FromResult(new List<ModuleDependency>
             {
-                Assert.Equal(cachePath, args[1]);
-                using var cache = System.Text.Json.JsonDocument.Parse(File.ReadAllText(cachePath));
-                Assert.Equal($"{moduleDirectory};local", cache.RootElement.GetProperty("Modules")[0].GetProperty("Version").GetString());
-                Assert.Equal(System.Text.Json.JsonValueKind.Null, cache.RootElement.GetProperty("BuildStamp").ValueKind);
-                prepared = true;
-            }
-            return Task.FromResult(true);
+                new ModuleDependency { Name = "Mod", Author = "Test", LocalPath = moduleDirectory },
+                new ModuleDependency { Name = "TypeD", Author = "Udrian", Version = "2.0", Tags = new List<string> { "test" } }
+            });
         };
         var resources = InitializeResources(typer);
         try
         {
             Assert.False(await resources.Get<IModuleModel>().Resolve(project));
             Assert.True(prepared);
+            using var cache = System.Text.Json.JsonDocument.Parse(File.ReadAllText(cachePath));
+            Assert.Equal($"{moduleDirectory};local", cache.RootElement.GetProperty("Modules")[0].GetProperty("Version").GetString());
+            Assert.Equal("2.0", cache.RootElement.GetProperty("AuxiliaryModules")[0].GetProperty("Version").GetString());
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, cache.RootElement.GetProperty("BuildStamp").ValueKind);
         }
         finally
         {

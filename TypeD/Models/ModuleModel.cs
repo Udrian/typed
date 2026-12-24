@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using TypeD.Code;
 using TypeD.Models.Data;
 using TypeD.Models.Data.SaveContexts;
@@ -72,9 +73,13 @@ namespace TypeD.Models
             // Nothing that typer or the build depends on has changed since the last resolve, so reuse that result
             var cache = force ? null : ReadCache(project);
             var cachedModules = cache?.Modules?.Select(m => new Module() { Name = m.Name, Author = m.Author, Version = m.Version }).ToList();
-            var resolveCurrent = cache != null && cachedModules.Count > 0 && cache.ResolveStamp == ResolveStamp(project, cachedModules);
+            var auxiliaryModules = cache?.AuxiliaryModules?.Select(m => new Module() { Name = m.Name, Author = m.Author, Version = m.Version }).ToList()
+                ?? new List<Module>();
+            var resolveCurrent = cache != null && cache.GraphVersion == 1 && cachedModules.Count > 0
+                && cache.ResolveStamp == ResolveStamp(project, cachedModules.Concat(auxiliaryModules));
 
             bool resolved;
+            var prepared = false;
             if (resolveCurrent)
             {
                 Report(40, "Dependencies are up to date");
@@ -84,13 +89,17 @@ namespace TypeD.Models
             else
             {
                 Report(5, "Resolving dependencies", "Starting typer");
-                resolved = await TyperModel.Resolve(project.Location, line => Report(10, "Resolving dependencies", line));
-                if (resolved)
+                var selection = await TyperModel.ResolveGraph(project.Location, line => Report(10, "Resolving dependencies", line));
+                resolved = selection != null;
+                if (selection != null)
                 {
                     Report(35, "Synchronizing modules", "Reading resolved dependencies");
-                    await SyncModules(project);
-                    if (!WriteCache(project, false))
+                    SetModules(project, selection.Where(d => d.Tags.Count == 0 && d.Name != "TypeD")
+                        .Select(d => new Module { Author = d.Author, Name = d.Name,
+                            Version = d.IsLocal ? $"{d.LocalPath};local" : d.Version }).ToList());
+                    if (!WriteCache(project, false, selection))
                         return false;
+                    prepared = true;
                 }
                 else
                 {
@@ -99,8 +108,8 @@ namespace TypeD.Models
                 }
             }
 
-            var buildCurrent = resolveCurrent && cache.BuildStamp == BuildStamp(project) && project.Modules.All(IsBuilt);
-            if (!buildCurrent)
+            var buildCurrent = resolveCurrent && cache.BuildStamp == BuildStamp(project.Modules.Concat(auxiliaryModules)) && project.Modules.All(IsBuilt);
+            if (!buildCurrent && !prepared)
             {
                 Report(38, "Preparing modules", "Updating module project references");
                 var resolvedModulesPath = CachePath(project);
@@ -111,26 +120,23 @@ namespace TypeD.Models
                     return false;
                 }
             }
+            var builtTogether = false;
+            if (!buildCurrent && project.Modules.Count > 1 && project.Modules.Any(module => !IsBuilt(module))
+                && CanBuildTogether(project.Modules))
+            {
+                Report(40, "Building modules", $"Building {project.Modules.Count} modules together", 0);
+                if (!await BuildTogether(project.Modules))
+                    return false;
+                builtTogether = true;
+            }
             var moduleCount = project.Modules.Count;
             var moduleIndex = 0;
             foreach (var module in project.Modules)
             {
                 var moduleStart = 40 + 50 * moduleIndex / Math.Max(moduleCount, 1);
                 var step = $"Module {moduleIndex + 1}/{moduleCount}: {module.Name}";
-                if (!buildCurrent)
+                if (!buildCurrent && !builtTogether)
                 {
-                    // Local modules are under development so keep their own solution and dependencies in sync as well
-                    if (resolved && !resolveCurrent && module.IsLocal && File.Exists(module.TypeOPath))
-                    {
-                        Report(moduleStart, "Preparing modules", $"Resolving dependencies of {module.Name}", 0);
-                        var resolvedModulesPath = CachePath(project);
-                        if (!await TyperModel.Resolve(module.ModulePath, File.Exists(resolvedModulesPath) ? resolvedModulesPath : null,
-                            line => Report(moduleStart, "Preparing modules", $"{module.Name}: {line}")))
-                        {
-                            LogModel.Log($"Could not resolve dependencies of {module.Name}; module loading has been stopped.");
-                            return false;
-                        }
-                    }
                     Report(moduleStart, "Building modules", $"Building {module.Name} ({step})", 100 * moduleIndex / Math.Max(moduleCount, 1));
                     if (!await Build(module))
                     {
@@ -607,6 +613,78 @@ namespace TypeD.Models
             return File.Exists(target) ? target : null;
         }
 
+        private static bool CanBuildTogether(List<Module> modules)
+        {
+            foreach (var module in modules)
+            {
+                if (module.IsLocal || File.Exists(Path.Combine(module.ModulePath, $"{module.Name}.sln")))
+                    return false;
+                var solution = Path.Combine(module.ModulePath, $"{module.Name}.slnx");
+                if (!File.Exists(solution)) return false;
+                if (File.Exists(Path.Combine(module.ModulePath, $"before.{module.Name}.slnx.targets"))
+                    || File.Exists(Path.Combine(module.ModulePath, $"after.{module.Name}.slnx.targets")))
+                    return false;
+                XElement root;
+                try { root = XDocument.Load(solution).Root; }
+                catch (System.Xml.XmlException) { return false; }
+                if (root?.Name != "Solution" || root.Attributes().Any()
+                    || root.Elements().Any(element => element.Name != "Project"
+                        || element.HasElements || element.Attributes().Any(attribute => attribute.Name != "Path")))
+                    return false;
+                using var manifest = JsonDocument.Parse(File.ReadAllText(module.TypeOPath));
+                if (manifest.RootElement.TryGetProperty("project", out var projects)
+                    && projects.EnumerateArray().Any(project =>
+                        project.GetProperty("Name").GetString() != module.Name
+                        && project.GetProperty("Name").GetString() != module.TypeO.DevModuleName
+                        && (!project.TryGetProperty("type", out var type) || type.GetString() != "test")))
+                    return false;
+                if (!ModuleProjectPaths(module).All(File.Exists))
+                    return false;
+                for (var directory = new DirectoryInfo(module.ModulePath); directory != null; directory = directory.Parent)
+                {
+                    if (File.Exists(Path.Combine(directory.FullName, "Directory.Solution.props"))
+                        || File.Exists(Path.Combine(directory.FullName, "Directory.Solution.targets")))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        private static IEnumerable<string> ModuleProjectPaths(Module module)
+        {
+            yield return Path.Combine(module.ModulePath, module.Name, $"{module.Name}.csproj");
+            if (module.HaveDevModule)
+                yield return Path.Combine(module.ModulePath, module.TypeO.DevModuleName, $"{module.TypeO.DevModuleName}.csproj");
+        }
+
+        private async Task<bool> BuildTogether(List<Module> modules)
+        {
+            var solution = Path.Combine(Path.GetTempPath(), $"typeo-modules-{Guid.NewGuid():N}.slnx");
+            try
+            {
+                var projects = modules.SelectMany(ModuleProjectPaths).Distinct(StringComparer.OrdinalIgnoreCase);
+                new XDocument(new XElement("Solution",
+                    projects.Select(path => new XElement("Project", new XAttribute("Path", path))))).Save(solution);
+                var output = new List<string>();
+                if (await RunBuild(modules[0], solution, "minimal", line => { lock (output) output.Add(line); }) != 0)
+                {
+                    lock (output) LogModel.Log(string.Join(Environment.NewLine, output));
+                    return false;
+                }
+                foreach (var module in modules.Where(module => !IsBuilt(module)))
+                {
+                    LogModel.Log($"Module {module.Name} build did not produce its expected assemblies and dependencies.");
+                    lock (output) LogModel.Log(string.Join(Environment.NewLine, output));
+                    return false;
+                }
+                return true;
+            }
+            finally
+            {
+                File.Delete(solution);
+            }
+        }
+
         private static async Task<int> RunBuild(Module module, string target, string verbosity, Action<string> output)
         {
             var startInfo = new ProcessStartInfo
@@ -652,45 +730,6 @@ namespace TypeD.Models
         }
 
         // Replaces the project's modules with the dependencies typer resolved, including the dependencies of the modules themselves
-        private async Task SyncModules(Project project)
-        {
-            var modules = new List<Module>();
-            var visited = new HashSet<string>();
-
-            async Task Collect(string path)
-            {
-                foreach (var dependency in await TyperModel.ListDependencies(path))
-                {
-                    // Dev-tagged module dependencies are included, since the dev assemblies run inside the
-                    // editor and their dependencies must resolve to loaded modules rather than bin folder copies
-                    if (dependency.Nuget || dependency.Tags.Any(tag => tag != "dev") || dependency.Name == "TypeD") continue;
-                    if (!visited.Add(dependency.Name))
-                    {
-                        var foundModule = modules.First(m => m.Name == dependency.Name);
-                        if (ModuleSelection.CompareVersions(dependency.Version, foundModule.Version) <= 0 || foundModule.IsLocal)
-                        {
-                            continue;
-                        }
-                        modules.Remove(foundModule);
-                    }
-
-                    // Overrides declared by a module are relative to that module, so make the path absolute
-                    var version = dependency.IsLocal ? $"{Path.GetFullPath(dependency.LocalPath, path)};local" : dependency.Version;
-                    var module = project.Modules.Find(m => m.Name == dependency.Name && m.Version == version)
-                        ?? new Module() { Name = dependency.Name, Author = dependency.Author, Version = version };
-                    modules.Add(module);
-
-                    if (File.Exists(module.TypeOPath))
-                    {
-                        await Collect(module.ModulePath);
-                    }
-                }
-            }
-            await Collect(project.Location);
-
-            SetModules(project, modules);
-        }
-
         // Replaces the project's modules, keeping the already loaded instances of modules that are still used
         private void SetModules(Project project, List<Module> modules)
         {
@@ -728,9 +767,11 @@ namespace TypeD.Models
         // Cache
         private class ModuleCache
         {
+            public int GraphVersion { get; set; }
             public string ResolveStamp { get; set; }
             public string BuildStamp { get; set; }
             public List<ModuleCacheEntry> Modules { get; set; } = new List<ModuleCacheEntry>();
+            public List<ModuleCacheEntry> AuxiliaryModules { get; set; } = new List<ModuleCacheEntry>();
         }
 
         private class ModuleCacheEntry
@@ -758,16 +799,23 @@ namespace TypeD.Models
             }
         }
 
-        private bool WriteCache(Project project, bool built)
+        private bool WriteCache(Project project, bool built, List<ModuleDependency> selection = null)
         {
             try
             {
                 var cache = new ModuleCache()
                 {
-                    ResolveStamp = ResolveStamp(project, project.Modules),
-                    BuildStamp = built ? BuildStamp(project) : null,
-                    Modules = project.Modules.Select(m => new ModuleCacheEntry() { Name = m.Name, Author = m.Author, Version = m.Version }).ToList()
+                    GraphVersion = 1,
+                    Modules = project.Modules.Select(m => new ModuleCacheEntry() { Name = m.Name, Author = m.Author, Version = m.Version }).ToList(),
+                    AuxiliaryModules = selection == null ? ReadCache(project)?.AuxiliaryModules ?? new List<ModuleCacheEntry>()
+                        : selection.Where(d => d.Tags.Count != 0 || d.Name == "TypeD")
+                            .Select(d => new ModuleCacheEntry { Name = d.Name, Author = d.Author,
+                                Version = d.IsLocal ? $"{d.LocalPath};local" : d.Version }).ToList()
                 };
+                var allModules = project.Modules.Concat(cache.AuxiliaryModules.Select(m =>
+                    new Module { Name = m.Name, Author = m.Author, Version = m.Version })).ToList();
+                cache.ResolveStamp = ResolveStamp(project, allModules);
+                cache.BuildStamp = built ? BuildStamp(allModules) : null;
                 Directory.CreateDirectory(Path.GetDirectoryName(CachePath(project)));
                 File.WriteAllText(CachePath(project), JsonSerializer.Serialize(cache));
                 return true;
@@ -816,12 +864,12 @@ namespace TypeD.Models
         }
 
         // The source files of every local module, since those are the ones that change between loads; released modules are immutable
-        private static string BuildStamp(Project project)
+        private static string BuildStamp(IEnumerable<Module> modules)
         {
             var hash = new StringBuilder();
             var skipped = new[] { "bin", "obj", ".git", ".vs", "typer", "node_modules" };
             var extensions = new[] { ".cs", ".csproj", ".axaml", ".xaml", ".resx", ".json", ".props", ".targets", ".sln", ".slnx" };
-            foreach (var module in project.Modules.Where(m => m.IsLocal).OrderBy(m => m.Name))
+            foreach (var module in modules.Where(m => m.IsLocal).OrderBy(m => m.Name))
             {
                 hash.Append(module.Name);
                 if (!Directory.Exists(module.ModulePath)) continue;
