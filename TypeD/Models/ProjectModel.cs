@@ -432,6 +432,11 @@ namespace TypeD.Models
 
         public void Run(Project project)
         {
+            using var game = StartGame(project);
+        }
+
+        public Process StartGame(Project project)
+        {
             var fileToRun = Path.Combine(project.ProjectBuildOutputPath, $"{project.CSProjName}.exe");
             if(File.Exists(fileToRun))
             {
@@ -450,25 +455,36 @@ namespace TypeD.Models
                 catch (IOException exception)
                 {
                     LogModel.Log($"Could not copy project content before running: {exception.Message}");
-                    return;
+                    return null;
                 }
                 catch (UnauthorizedAccessException exception)
                 {
                     LogModel.Log($"Could not copy project content before running: {exception.Message}");
-                    return;
+                    return null;
                 }
 
-                // Keep the project working directory for games that use project-relative paths.
-                Process.Start(new ProcessStartInfo
+                try
                 {
-                    FileName = fileToRun,
-                    WorkingDirectory = project.Location
-                });
+                    // Keep the project working directory for games that use project-relative paths.
+                    var game = Process.Start(new ProcessStartInfo
+                    {
+                        FileName = fileToRun,
+                        WorkingDirectory = project.Location
+                    });
+                    if (game != null)
+                        return game;
+                    LogModel.Log($"Could not start '{fileToRun}': no process was returned.");
+                }
+                catch (System.ComponentModel.Win32Exception exception)
+                {
+                    LogModel.Log($"Could not start '{fileToRun}': {exception.Message}");
+                }
             }
             else
             {
                 LogModel.Log($"File '{fileToRun}' does not exists, try building the project.");
             }
+            return null;
         }
 
         public void InitCode(Project project, Codalyzer code)

@@ -13,6 +13,10 @@ namespace TypeD.Models.Interfaces
         /// Gets or sets whether the update loop is running. When false the update loop is paused.
         /// </summary>
         bool IsPlaying { get; set; }
+
+        /// <summary>Whether the editor has handed input to a component being play-tested.</summary>
+        bool ComponentPlayActive { get; set; }
+
         /// <summary>
         /// Gets or sets whether <see cref="ForcedDeltaTime"/> replaces the real delta time.
         /// </summary>

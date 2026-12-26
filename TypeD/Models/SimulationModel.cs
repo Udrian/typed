@@ -6,6 +6,7 @@ namespace TypeD.Models
     {
         // Read by the update thread of the viewer while the UI changes them
         private volatile bool _isPlaying;
+        private volatile bool _componentPlayActive;
         private volatile bool _forceDeltaTime;
         private double _forcedDeltaTime = ISimulationModel.DefaultForcedDeltaTime;
         private double _speedMultiplier = 1;
@@ -20,6 +21,12 @@ namespace TypeD.Models
                 _isPlaying = value;
                 Changed?.Invoke();
             }
+        }
+
+        public bool ComponentPlayActive
+        {
+            get => _componentPlayActive;
+            set => _componentPlayActive = value;
         }
 
         public bool ForceDeltaTime

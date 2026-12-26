@@ -1,4 +1,5 @@
-﻿using TypeD.Code;
+﻿using System.Diagnostics;
+using TypeD.Code;
 using TypeD.Models.Data;
 
 namespace TypeD.Models.Interfaces
@@ -30,6 +31,9 @@ namespace TypeD.Models.Interfaces
         /// <summary>Runs a project.</summary>
         /// <param name="project">The project.</param>
         public void Run(Project project);
+        /// <summary>Starts the built game and returns the process for the caller to dispose, or <c>null</c> if launch failed.</summary>
+        /// <param name="project">The project.</param>
+        public Process StartGame(Project project);
         /// <summary>Initializes generated code for a project.</summary>
         /// <param name="project">The project.</param>
         /// <param name="code">The code to initialize.</param>
