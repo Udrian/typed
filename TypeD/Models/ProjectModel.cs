@@ -490,6 +490,7 @@ namespace TypeD.Models
         public void InitCode(Project project, Codalyzer code)
         {
             code.Project = project;
+            code.SourceProject = project;
             code.Resources = ResourceModel;
             code.Init();
             if (!code.Initialized) throw new Exception($"Codalyzer '{code.GetType().FullName}' not initialized");
@@ -497,10 +498,8 @@ namespace TypeD.Models
 
         public void SaveCode(Codalyzer code)
         {
-           var codeSaveContext = SaveModel.GetSaveContext<CodeSaveContext>();
-            if (codeSaveContext.Codes.Exists(c => c.FilePath() == code.FilePath()))
-                codeSaveContext.Codes.RemoveAll(c => c.FilePath() == code.FilePath());
-            codeSaveContext.Codes.Add(code);
+            var codeSaveContext = SaveModel.GetSaveContext<CodeSaveContext>();
+            codeSaveContext.Queue(code);
             SaveModel.AddSave<CodeSaveContext>();
             HookModel.Shoot(new CodeSaveQueuedHook { Code = code });
         }

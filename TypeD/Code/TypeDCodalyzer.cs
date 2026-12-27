@@ -121,7 +121,15 @@ namespace TypeD.Code
         /// with a ".typed.cs" extension.</returns>
         public string FilePathTypeD()
         {
-            return Path.Combine(Project.ProjectComponentCodePath, Namespace.Replace(".", @"\\"), $"{ClassName}.typed.cs");
+            return FilePathTypeD(Project);
+        }
+
+        /// <summary>Constructs the generated file path within the specified project.</summary>
+        /// <param name="project">The project containing the generated file.</param>
+        /// <returns>The generated file path.</returns>
+        public string FilePathTypeD(Project project)
+        {
+            return Path.Combine(project.ProjectComponentCodePath, Namespace.Replace(".", @"\\"), $"{ClassName}.typed.cs");
         }
     }
 }

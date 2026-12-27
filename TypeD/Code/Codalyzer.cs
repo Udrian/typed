@@ -429,6 +429,8 @@ namespace TypeD.Code
         /// Gets the project associated with the current code.
         /// </summary>
         public Project Project { get; internal set; }
+        /// <summary>Gets the project owning this code, including during autosave generation.</summary>
+        public Project SourceProject { get; internal set; }
         /// <summary>
         /// Gets the collection of resources associated with the current code.
         /// </summary>
@@ -712,7 +714,15 @@ namespace TypeD.Code
         /// ".cs" extension.</returns>
         public string FilePath()
         {
-            return Path.Combine(Project.Location, Namespace.Replace('.', '\\'), $"{ClassName}.cs");
+            return FilePath(Project);
+        }
+
+        /// <summary>Constructs the source file path within the specified project.</summary>
+        /// <param name="project">The project containing the source file.</param>
+        /// <returns>The source file path.</returns>
+        public string FilePath(Project project)
+        {
+            return Path.Combine(project.Location, Namespace.Replace('.', '\\'), $"{ClassName}.cs");
         }
     }
 }

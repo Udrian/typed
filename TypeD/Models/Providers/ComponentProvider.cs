@@ -486,8 +486,7 @@ namespace TypeD.Models.Providers
                 if (SaveModel.SaveContextExists<CodeSaveContext>())
                 {
                     var codeSaveContext = SaveModel.GetSaveContext<CodeSaveContext>();
-                    codeSaveContext.Codes.RemoveAll(code =>
-                        code.FilePath() == component.Template.Code.FilePath());
+                    codeSaveContext.Remove(component.Template.Code);
                 }
             }
             else
