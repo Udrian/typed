@@ -426,6 +426,103 @@ public class ProjectBuildTests
         }
     }
 
+    [Fact]
+    public async Task Watching_RebuildsAfterAtomicSourceReplacement()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TypeD-watch-source-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(directory, "Example"));
+        var project = CreateProject(directory);
+        var resources = InitializeResources();
+        var model = resources.Get<IProjectModel>();
+        var source = Path.Combine(directory, "Example", "Component.cs");
+        File.WriteAllText(project.ProjectCSProjPath, """
+            <Project Sdk="Microsoft.NET.Sdk">
+              <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+            </Project>
+            """);
+        File.WriteAllText(source, "public static class Component { public static string Value() => \"old\"; }");
+        var completed = new TaskCompletionSource<BuildStatusChangedHook>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            Assert.True(await model.Build(project));
+            Assert.Equal("old", project.Assembly.GetType("Component").GetMethod("Value").Invoke(null, null));
+            resources.Get<IHookModel>().AddHook<BuildStatusChangedHook>(hook =>
+            {
+                if (hook.IsComplete)
+                    completed.TrySetResult(hook);
+            });
+            model.StartWatching(project);
+            var replacement = Path.Combine(directory, "Example", "replacement.tmp");
+            File.WriteAllText(replacement, "public static class Component { public static string Value() => \"new\"; }");
+            File.Replace(replacement, source, null);
+
+            var result = await completed.Task.WaitAsync(TimeSpan.FromMinutes(2));
+            Assert.True(result.Succeeded, string.Join(Environment.NewLine, result.Errors));
+            Assert.Equal("new", project.Assembly.GetType("Component").GetMethod("Value").Invoke(null, null));
+        }
+        finally
+        {
+            model.StopWatching(project);
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Watching_CoalescesChangesWhileBuildIsRunning()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TypeD-watch-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var project = CreateProject(directory);
+        var resources = InitializeResources();
+        var firstStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecond = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        Func<Project, IReadOnlyList<TypeD.Models.Data.Module>, Task> build = async (_, _) =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                firstStarted.TrySetResult();
+                await releaseFirst.Task;
+            }
+            else
+            {
+                secondStarted.TrySetResult();
+                await releaseSecond.Task;
+            }
+        };
+        var type = typeof(TypeDInit).Assembly.GetType("TypeD.Models.ProjectWatch", true);
+        var watch = (IDisposable)Activator.CreateInstance(type, project, build, resources.Get<ILogModel>());
+        var changed = type.GetMethod("SourceChanged");
+        var debounce = type.GetMethod("OnDebounceElapsed", BindingFlags.Instance | BindingFlags.NonPublic);
+        try
+        {
+            void Change()
+            {
+                changed.Invoke(watch, new object[] { Path.Combine(directory, "Example.cs") });
+                debounce.Invoke(watch, new object[] { null });
+            }
+            Change();
+            await firstStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Change();
+            Change();
+            Change();
+            Assert.Equal(1, calls);
+            releaseFirst.TrySetResult();
+            await secondStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(2, calls);
+            releaseSecond.TrySetResult();
+        }
+        finally
+        {
+            releaseFirst.TrySetResult();
+            releaseSecond.TrySetResult();
+            watch.Dispose();
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static (Project Project, TypeD.Models.Data.Module Module) CreateProjectWithModule(string directory)
     {
         var moduleDirectory = Path.Combine(directory, "Mod");

@@ -10,7 +10,7 @@ namespace TypeD.Models
         private const int DebounceMilliseconds = 750;
 
         private readonly Project Project;
-        private readonly Action<Project, IReadOnlyList<Module>> BuildRequested;
+        private readonly Func<Project, IReadOnlyList<Module>, Task> BuildRequested;
         private readonly ILogModel LogModel;
         private readonly Timer DebounceTimer;
         private readonly object SyncRoot = new();
@@ -18,8 +18,10 @@ namespace TypeD.Models
         private readonly HashSet<Module> ChangedModules = new();
         private bool GameChanged;
         private bool IsDisposed;
+        private bool BuildRunning;
+        private bool BuildReady;
 
-        public ProjectWatch(Project project, Action<Project, IReadOnlyList<Module>> buildRequested, ILogModel logModel)
+        public ProjectWatch(Project project, Func<Project, IReadOnlyList<Module>, Task> buildRequested, ILogModel logModel)
         {
             Project = project;
             BuildRequested = buildRequested;
@@ -119,19 +121,58 @@ namespace TypeD.Models
 
         private void OnDebounceElapsed(object state)
         {
-            List<Module> modules;
             lock (SyncRoot)
             {
                 if (IsDisposed || (!GameChanged && ChangedModules.Count == 0))
                     return;
-
-                // Keep the project's module order so modules are built in the order they were resolved in
-                modules = Project.Modules.Where(ChangedModules.Contains).ToList();
-                ChangedModules.Clear();
-                GameChanged = false;
+                BuildReady = true;
+                if (BuildRunning)
+                    return;
+                BuildRunning = true;
             }
 
-            BuildRequested(Project, modules);
+            StartBuilds();
+        }
+
+        private void StartBuilds()
+        {
+            var task = RunBuilds();
+            _ = task.ContinueWith(failed =>
+            {
+                bool restart;
+                lock (SyncRoot)
+                {
+                    restart = !IsDisposed && BuildReady;
+                    BuildRunning = restart;
+                }
+                LogModel.Log($"Watched project build failed: {failed.Exception}");
+                if (restart)
+                    StartBuilds();
+            }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
+        }
+
+        private async Task RunBuilds()
+        {
+            while (true)
+            {
+                List<Module> modules;
+                lock (SyncRoot)
+                {
+                    if (IsDisposed || !BuildReady)
+                    {
+                        BuildRunning = false;
+                        return;
+                    }
+
+                    modules = Project.Modules.Where(ChangedModules.Contains).ToList();
+                    ChangedModules.Clear();
+                    GameChanged = false;
+                    BuildReady = false;
+                }
+
+                await BuildRequested(Project, modules);
+            }
         }
 
         private static string NormalizePath(string path)

@@ -192,12 +192,12 @@ namespace TypeD.Models
                 watcher.Dispose();
         }
 
-        private void RequestWatchedBuild(Project project, IReadOnlyList<Module> changedModules)
+        private Task RequestWatchedBuild(Project project, IReadOnlyList<Module> changedModules)
         {
             if (project.IsClosing)
-                return;
+                return Task.CompletedTask;
 
-            _ = Build(project, changedModules);
+            return Build(project, changedModules);
         }
 
         private async Task<int> RunGameBuild(Project project, ProjectBuildRun run)
