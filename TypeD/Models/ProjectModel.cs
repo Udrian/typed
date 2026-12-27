@@ -502,6 +502,7 @@ namespace TypeD.Models
                 codeSaveContext.Codes.RemoveAll(c => c.FilePath() == code.FilePath());
             codeSaveContext.Codes.Add(code);
             SaveModel.AddSave<CodeSaveContext>();
+            HookModel.Shoot(new CodeSaveQueuedHook { Code = code });
         }
 
         public void InitAndSaveCode(Project project, Codalyzer code)
